@@ -1,0 +1,85 @@
+# LCFloatingMenu 1.0.48 — Guest UIKit Diagnostics and Safe-Area Compatibility
+
+> Evidence: ARM64 disassembly of LCOrbitGuestUIKitDiagnostics and its helper functions. Static analysis only. This describes observed fields and calls, not a runtime privacy audit on a device.
+
+## 1. Subsystem entry points
+
+Recovered class methods and helpers:
+
+- synchronizeUIKitModesToGuests
+- isEnabled
+- setEnabled:
+- events
+- notifyGuestActivatedBundle:container:
+- startInLiveProcess
+- _GuestWriteEvent
+- _GuestTakeSnapshot
+
+The settings UI calls synchronizeUIKitModesToGuests when UIKit diagnostic/safe-area preferences change, and the compatibility screen has separate per-Guest top-inset controls.
+
+## 2. Diagnostic enablement and persistence
+
+isEnabled reads the diagnostic enablement record from the configured Guest diagnostic path.
+
+setEnabled: is host-UI-only. It creates the relevant configuration dictionary/JSON data, writes the diagnostic setting through the file APIs, and removes the diagnostic output file when disabling/clearing the diagnostic state as appropriate. The setting is therefore not just a view-controller-local Boolean.
+
+startInLiveProcess checks the current Guest metadata and the shared module preferences. It resolves the Guest diagnostic configuration and runtime event file, reads/parses the JSON document, and checks its enablement/configuration fields before registering the live-process observers.
+
+notifyGuestActivatedBundle:container: is also host-UI-gated and routes a Guest-activation notification with the bundle and container context.
+
+## 3. Synchronizing per-Guest UIKit modes
+
+synchronizeUIKitModesToGuests first requires host UI context, obtains the host preferences dictionary, and iterates module-scoped preference keys using a prefix check. For matching Guest-specific keys it extracts the Guest identifier and the configured mode suffix, checks the current Boolean/mode values, builds a Guest-specific configuration dictionary, serializes it as JSON, and writes the mode file to the corresponding Guest location.
+
+This is separate from the diagnostic capture itself: the synchronization method propagates configured safe-area/UIKit mode choices to Guest metadata; the runtime diagnostic path records the resulting Guest window/layout state.
+
+## 4. Snapshot contents
+
+_GuestTakeSnapshot checks that it is running on the main thread and that diagnostics are enabled. It obtains the Guest information and the root view controller's loaded view, then visits the active UIWindowScene/windows and builds structured records.
+
+The ARM64 call sites directly show collection of:
+
+- window count/index;
+- window frame;
+- window bounds;
+- view bounds;
+- safeAreaInsets;
+- safeAreaLayoutGuide.layoutFrame;
+- interfaceOrientation;
+- status-bar hidden state;
+- status-bar frame;
+- window/view hidden state and related Boolean layout flags.
+
+The helper also converts rectangles between window and view coordinate spaces before attaching the resulting geometry to the snapshot dictionary.
+
+No selector call for extracting UILabel text, UITextField text, UITextView text, or accessibility element labels appears in the snapshot method. Based on the inspected implementation, the diagnostic snapshot is geometry/status oriented rather than page-text oriented. This is a static call-path observation, not a claim about every possible host-side logging component.
+
+## 5. Runtime event writer
+
+_GuestWriteEvent checks main-thread/enablement state, obtains Guest metadata and identity, creates a timestamped event record, appends it to the existing runtime event collection, serializes JSON, trims the retained collection when it exceeds its internal bound, and writes the file through the file API.
+
+The runtime file identified by the string table is GuestUIKit-runtime.json. This is distinct from the general LCOrbit event log and the tweak-audit snapshot.
+
+## 6. UI settings and mode boundaries
+
+The FloatingMenu compatibility settings expose separate per-App top-inset choices:
+
+- 默认
+- UIKit
+- 物理
+
+Those values are stored per Guest/bundle and routed through topInsetModeForBundle: and setTopInsetMode:forBundle:. The UI text describes the modes as distinct layout strategies; changing the mode may require restarting the target Guest.
+
+The diagnostic record and the top-inset mode are not the same preference. Keep the capture enablement separate from the per-Guest layout choice.
+
+## 7. Reconstruction constraints
+
+1. Keep the diagnostic enable switch host-UI-gated.
+2. Preserve per-Guest mode synchronization and the Guest activation notification.
+3. Keep geometry capture on the main thread.
+4. Preserve window/safe-area/orientation/status-bar geometry fields.
+5. Keep GuestUIKit-runtime.json separate from the standard menu logs and tweak audit.
+6. Do not broaden the snapshot to page text or input contents as part of a UI redesign.
+7. Preserve JSON read/write error handling and the enable/disable file lifecycle.
+
+No diagnostic event was generated by this reverse-engineering process. No Guest application was launched or inspected at runtime.
