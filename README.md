@@ -10,3 +10,10 @@
 - 在不破坏原有功能的前提下制定 UI 优化方案
 
 > 当前仓库用于静态分析与研究；未经验证的二进制不会直接执行或注入。
+
+
+## 逆向报告
+
+- [完整静态逆向报告](REVERSE_ENGINEERING.md)
+- [Objective-C 类与状态接口地图](CLASS_MAP.md)
+- [悬浮球手势与抽屉形变分析](GESTURE_AND_MORPH.md)
