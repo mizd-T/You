@@ -635,3 +635,30 @@ The root also contains version information, automatic update checking, manual up
 A separate access-configuration area says an account is optional and is used to verify which user a Token belongs to; credentials are stored in the LC host Keychain. The UI exposes edit, validate, and clear-credentials actions, plus distinct labels for configured/unconfigured account and Token states.
 
 **UI-redesign constraint:** the root page is a navigation hub with category cards and operational entries, not a single preferences table. Retain the separate category routing, App management, plugin/tweak management, diagnostics export/clear, update checking, configuration backup, repository navigation, and Keychain credential actions.
+
+
+## 16. App favorites — exact storage and drag-reorder behavior
+
+The App-management UI maintains an in-memory favorites collection, but its persistent host preference key is \`favoritePaths\` (not a generic \`favorites\` key).
+
+### Add, remove, and promote
+
+- \`removeFavorite:\` gets the App identifier associated with the tapped control, copies the favorites array, removes the matching App key, writes the resulting array through \`_SetPref("favoritePaths", ...)\`, then calls \`refreshUI\`.
+- \`promoteApp:\` builds the current list of App keys using \`FMAppKey\`, finds the selected App's position, swaps it one slot toward the front, and writes the reordered array to \`favoritePaths\`. It then redraws the menu.
+- The favorites UI enforces a maximum of four pinned Apps; attempting to add another shows the full-state message documented in Section 14.
+
+### Drag sorting
+
+\`sortDrag:\` is a full drag interaction, not just an order-array update:
+
+1. Resolves the managed row and its arranged-stack superview.
+2. Lays out the stack and identifies the row's current arranged-subview index.
+3. Creates a snapshot of the dragged row; if snapshot creation fails, it builds a rendered-image fallback.
+4. Places the snapshot in an overlay with rounded corners and shadow, while fading the original row.
+5. Tracks pan location and updates the dragged view's center.
+6. Repositions the arranged subviews as the dragged row crosses other rows.
+7. On completion, updates the ordered App-key array, writes it to \`favoritePaths\`, animates the snapshot/original row back into the final layout, and calls \`refreshUI\`.
+
+The persistence path uses \`FMAppKey\` to normalize each App entry before saving. The row also uses an associated App identifier, so a visual rewrite must keep the identity mapping between visible rows, the favorites array, and the App inventory.
+
+**UI-redesign constraint:** retain the four-item cap, stable App identifiers, pinned/unpinned state, drag snapshot behavior, arranged-subview reordering, and \`favoritePaths\` persistence. A static list that only looks reorderable would not preserve the original feature.
