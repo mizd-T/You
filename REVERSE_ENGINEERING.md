@@ -359,3 +359,101 @@ The shared row helper uses theme colors and a rounded card surface, while app ro
 The UI is driven by app inventory and runtime state, not just view properties. Important separate paths include app ordering/visibility/favorites, pinned tiles, hidden-app disclosure, app launch/close, task switching, PiP state, host UI compatibility, settings navigation, update state, and independent scroll restoration.
 
 **Design implication:** visual work can be concentrated in the orb shape/material, panel surface, header tiles, app rows, footer controls, and spacing/typography. Keep the existing app inventory, launch/close actions, pinned/hidden logic, settings routing, gesture recognizers, accessibility metadata, and per-page scroll restoration intact.
+
+
+## 11. FMManager preference dispatch — verified from ARM64 call sites
+
+This section records control tags and preference routing decoded from the implementations of \`settingsPage:\`, \`perAppPage:\`, \`switchChanged:\`, \`sliderChanged:\`, \`hapticSliderReleased:\`, and the shared preference helpers. The tags are UIKit control tags, not persistent preference names.
+
+### Preference backend
+
+The common helpers \`_BoolPref\`, \`_FloatPref\`, and \`_SetPref\` all route the requested key through \`LCOrbitCore key:forModule:\` with the module name \`LCFloatingMenu\`.
+
+- \`_BoolPref\` obtains the module-scoped key, checks the current staged/shared preference dictionary, then reads the host preferences dictionary when no staged value is available. It converts the stored value with \`boolValue\`; the caller-supplied default is used when the key is absent.
+- \`_FloatPref\` follows the same module-scoped lookup path and converts a found value with \`doubleValue\`; the supplied default is retained when no value is found.
+- \`_SetPref\` obtains the module-scoped key and writes the value into the host preference dictionary. If the host reports \`lastError\`, it posts \`LCOrbitConfigurationWriteFailed\` with the error under user-info key \`error\`.
+
+This is a host-managed configuration interface. Replacing it with direct \`NSUserDefaults\` writes would change the storage contract and is not a safe UI-only refactor.
+
+### Main settings page controls
+
+The top of \`settingsPage:\` builds a settings section, navigation row, then the \`基础交互\` section. The following direct call-site mappings were recovered:
+
+| Control title | Preference key | Default | Control tag | Verified behavior |
+|---|---|---:|---:|---|
+| 最近打开的 App 置顶 | \`recentAppsFirst\` | OFF | 20 | When enabled, resets the app scroll offset and remembers the current app |
+| 切换前二次确认 | \`confirm\` | ON | 2 | Stored as a module preference |
+| 显示重启按钮 | \`showRestart\` | caller-dependent | 3 | Stored as a module preference; redraw is requested |
+
+The haptic strength control is built separately by \`settingHapticSlider:\`, rather than by the generic switch-row helper.
+
+### Switch handler tag map
+
+\`switchChanged:\` dispatches by the control's integer tag. The following mappings are directly supported by the branch table, literal keys, and per-app UI call sites:
+
+| Tag | Persistent key | Scope / meaning |
+|---:|---|---|
+| 1 | \`haptic\` | Global haptic feedback enabled state |
+| 2 | \`confirm\` | Confirm before switching |
+| 3 | \`showRestart\` | Show restart action |
+| 4 | \`appEnabled.%@\` | Per-Guest switch confirmation; Guest identifier is substituted into the key |
+| 7 | \`override.%@\` | Per-Guest “启用独立设置” switch |
+| 8 | \`doubleTap.%@\` | Per-Guest “双击展开（游戏防误触）” |
+| 20 | \`recentAppsFirst\` | Put recently opened apps first |
+| 22 | \`unlockOrientation\` | Enable orientation-unlock hook |
+| 23 | \`keepScreenAwake\` | Keep screen awake |
+| 24 | \`lockBanRightLandscape\` | Block right-landscape orientation |
+| 25 | \`autoCheckUpdate\` | Automatic update checking |
+| 26 | \`autoLaunchLastApp\` | Launch the previously selected app |
+| 27 | \`adaptiveActivePreviewOnly\` | Adaptive task-preview preference |
+
+Additional non-standard path:
+
+- Tag 19 does not call \`_SetPref\`. It calls the host module's \`setEnabled:error:\` method. On failure, the UI switch is restored from the host's actual enabled state and an error message is shown; the settings UI is then refreshed.
+- Tags not mapped by the switch dispatch table fall through without writing a preference in this method. This does not prove those tags are unused elsewhere.
+
+### Switch side effects
+
+The switch handler performs extra work for selected tags, so preserving only the preference write is insufficient:
+
+- Tag 20: when turned on, resets the app list scroll position and calls \`rememberCurrentApp\`.
+- Tag 23: invokes \`syncScreenAwakeState\`.
+- Tag 25: calls \`syncAutomaticUpdateTimer\`; when enabled it checks for an orb update, and when disabled it clears the update-available state and redraws the indicator. It also refreshes the orb preview.
+- Tags 3, 7, and 8 request a menu redraw after the switch changes.
+- Tags 23, 24, 26, and 27 append state-change events to the event log.
+- Tag 19 refreshes the settings UI after applying the host enable/disable operation.
+
+### Per-Guest settings page
+
+\`perAppPage:\` constructs keys by concatenating the active Guest identifier:
+
+| Row title | Key pattern | Default / behavior | Tag |
+|---|---|---|---:|
+| 启用独立设置 | \`override.<guestIdentifier>\` | OFF by default | 7 |
+| 当前 App 微珠透明度 | \`appAlpha.<guestIdentifier>\` | Defaults from the global \`idleAlpha\` path | 12 |
+| 双击展开（游戏防误触） | \`doubleTap.<guestIdentifier>\` | OFF by default | 8 |
+| 当前 App 切换前确认 | \`appEnabled.<guestIdentifier>\` | Uses the global \`confirm\` setting as its initial default | 4 |
+
+The alpha slider handler writes the per-Guest float preference, refreshes the orb preview, then selects the Guest-specific alpha when \`override.<guestIdentifier>\` is enabled; otherwise it uses the global \`idleAlpha\` value. It applies the resulting alpha to the orb view. This is evidence that the “独立设置” switch gates the per-App alpha override, not a separate copy of every global preference.
+
+### Slider event lifecycle
+
+Three slider tags are handled in \`sliderChanged:\`:
+
+- Tag 12: per-Guest alpha. Writes \`appAlpha.<guestIdentifier>\` as a float, refreshes the preview, then applies the effective alpha using the override/global fallback described above.
+- Tag 0x70 (112): adaptive Dock bottom gap. Clamps the value to 0–80, rounds to an integer, writes \`adaptiveDockBottomGap\`, and appends an event.
+- Tag 0x71 (113): updates the haptic slider percentage label while dragging. The displayed percentage is clamped to 0–100 and rounded in 5% increments; this path is presentation-only.
+
+The haptic release handler is separate:
+
+1. Clamps the slider to 0–1 and rounds it to 0.05 increments.
+2. Stages \`hapticStrength\` using \`_FMStagePreference\`.
+3. Writes \`haptic\` as \`strength > 0\`.
+4. Calls \`_FMCommitStagedPreferences\`.
+5. If the effective haptic strength is above zero, creates a \`UIImpactFeedbackGenerator\` and triggers a preview impact with the selected intensity.
+
+### Staged preference commit
+
+\`_FMStagePreference\` stores values in a staging dictionary under a module-scoped key from \`LCOrbitCore key:forModule:\`. \`_FMCommitStagedPreferences\` copies and clears that staging dictionary, transfers each staged entry into the host preferences dictionary, and checks the host's \`lastError\`. A failure is posted through \`NSNotificationCenter\` as \`LCOrbitConfigurationWriteFailed\` with \`error\` in userInfo.
+
+**Implementation constraint:** keep the host module name, module-scoped key conversion, staging dictionary, commit path, error notification, and each control's special side effects. They are functional contracts, not presentation details.
