@@ -36,3 +36,5 @@
 - [上游来源、版本与许可证](UPSTREAM_SOURCE_INFO.md)
 
 在 GitHub Actions 中手动运行 **Build LCFloatingMenu dylib**，或向此分支推送源码改动，会运行原有测试并构建 LCFloatingMenu.dylib。
+
+- [第一轮 UI 改造与构建结果](UI_CHANGELOG.md)
