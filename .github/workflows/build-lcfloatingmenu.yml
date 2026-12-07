@@ -1,5 +1,5 @@
 name: Build LCFloatingMenu dylib
-run-name: LCFloatingMenu UI branch build - \${{ github.ref_name }}
+run-name: LCFloatingMenu UI branch build - ${{ github.ref_name }}
 
 on:
   workflow_dispatch:
@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: lcfloatingmenu-\${{ github.ref }}
+  group: lcfloatingmenu-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
