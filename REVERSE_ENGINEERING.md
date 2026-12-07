@@ -457,3 +457,84 @@ The haptic release handler is separate:
 \`_FMStagePreference\` stores values in a staging dictionary under a module-scoped key from \`LCOrbitCore key:forModule:\`. \`_FMCommitStagedPreferences\` copies and clears that staging dictionary, transfers each staged entry into the host preferences dictionary, and checks the host's \`lastError\`. A failure is posted through \`NSNotificationCenter\` as \`LCOrbitConfigurationWriteFailed\` with \`error\` in userInfo.
 
 **Implementation constraint:** keep the host module name, module-scoped key conversion, staging dictionary, commit path, error notification, and each control's special side effects. They are functional contracts, not presentation details.
+
+
+## 12. Behavior category — exact multitasking controls and mode values
+
+The \`populateSettingsCategory:stack:\` implementation branches on the category key \`behavior\`. This section records the actual row construction and segment arrays, rather than inferring choices from handler names.
+
+### Multitasking section and master enable
+
+The first behavior group is titled \`多任务\`, with the description:
+
+\`开启后切换 App 会保留其他任务；子任务不需要单独启用微珠。\`
+
+It contains the \`开启多任务\` switch. Its control tag is 19 and its change handler routes to the host module's \`setEnabled:error:\` path (see Section 11); it does not write a normal Boolean key via \`_SetPref\`.
+
+### Task-switcher mode selector
+
+The next group is \`多任务切换模式\`, with description:
+
+\`iPhone 和 iPad 都可选用阶梯卡片或 iPad 布局。iPad 布局在支持多窗口时交给系统，单窗口宿主中以 LC 网格呈现。\`
+
+The exact segment items decoded from the static array passed to \`initWithItems:\` are:
+
+| Segment index | Display title | Stored mode |
+|---:|---|---:|
+| 0 | 系统（LC） | 0 |
+| 1 | 微珠 | 1 |
+| 2 | 自适应 | 2 |
+
+The settings control initially selects index 2 when \`usesAdaptiveSwitcher\` is true. Otherwise it selects index 0 when \`usesSystemMenu\` is true, or index 1 when it is false.
+
+The setter implementation persists the value under \`LCFloatingMenu.taskSwitcherMode\`. Internally, \`setUseSystemMenu:error:\` stores 0 for system mode and 1 for the non-system mode; \`setUseAdaptiveSwitcher:error:\` stores 2. The UI's three choices therefore correspond to one shared integer mode, not three unrelated toggles.
+
+### Adaptive presentation selector
+
+The \`自适应任务切换呈现方式\` selector is built only when adaptive mode is active. Its exact segment titles are:
+
+| Segment index | Display title | Stored value |
+|---:|---|---:|
+| 0 | iPhone | 0 |
+| 1 | iPad | 1 |
+
+The value is persisted under \`LCFloatingMenu.taskSwitcherPresentation\`. The setter accepts only values 0 and 1, requires the main thread and host UI, writes the host preference dictionary, and checks the host's \`lastError\`.
+
+### Adaptive-only controls
+
+When the adaptive switcher is active and native task windows are not in use, the behavior page adds:
+
+| Control | Key | Default | Range | Tag |
+|---|---|---:|---:|---:|
+| 仅当前任务显示实时画面 | \`adaptiveActivePreviewOnly\` | OFF | Boolean | 27 |
+| 距底部距离 | \`adaptiveDockBottomGap\` | 4 | 0–80 | 112 / 0x70 |
+
+The Dock-gap slider is integer-rounded by \`sliderChanged:\`. Its explanatory note says that increasing the slider moves the Dock upward, 0 places it closest to the bottom safe area, and the new position takes effect after reopening the task switcher.
+
+When \`usesNativeTaskWindows\` is true, this custom adaptive Dock group is omitted because the native multiwindow host path is used instead.
+
+### Screen and orientation section
+
+The same behavior category includes a \`屏幕与旋转\` section and these controls:
+
+| Display title | Preference key | Default | Tag |
+|---|---|---:|---:|
+| 左横屏自适应 | \`unlockOrientation\` | ON | 22 |
+| 锁定禁右横屏 | \`lockBanRightLandscape\` | ON | 24 |
+| 保持屏幕常亮 | \`keepScreenAwake\` | OFF | 23 |
+
+The section note says these controls support free device-following landscape behavior and keeping the screen awake during video playback. A separate note says right-landscape is disabled by default because of a LiveContainer right-landscape issue.
+
+### Host-context restriction
+
+When the host is not in its own UI, the behavior page displays this note:
+
+\`多任务需要运行在 LiveContainer 本体：在 LiveContainer 设置里连点版本号 5 次进入开发者模式，开启「Load Tweaks to LiveContainer Itself」。\`
+
+The mode setter paths also verify main-thread and host-UI state. When those requirements are not met, the handler restores the segment selection from the currently active mode and presents the returned error/message. These checks are functional constraints, not cosmetic validation.
+
+### Mode-change effects
+
+After a successful mode change, the implementation updates the selector, records the chosen mode through the event logger, and requests a settings UI refresh. The host setters persist the mode in the shared preference dictionary, check \`lastError\`, call the relevant task-switcher/PiP refresh hooks where available, and post \`LCOrbitMultitaskConfigurationChanged\`.
+
+**UI-redesign constraint:** keep the mode as the same three-state integer, keep the adaptive-only presentation selector conditional, preserve the native-task-window branch, and retain the host/main-thread checks and configuration-changed notification. Replacing the selectors with independent switches would not match the original behavior.
