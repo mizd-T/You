@@ -662,3 +662,69 @@ The App-management UI maintains an in-memory favorites collection, but its persi
 The persistence path uses \`FMAppKey\` to normalize each App entry before saving. The row also uses an associated App identifier, so a visual rewrite must keep the identity mapping between visible rows, the favorites array, and the App inventory.
 
 **UI-redesign constraint:** retain the four-item cap, stable App identifiers, pinned/unpinned state, drag snapshot behavior, arranged-subview reordering, and \`favoritePaths\` persistence. A static list that only looks reorderable would not preserve the original feature.
+
+
+## 17. Host runtime — module lifecycle, scene overlays, and event bus
+
+This section decodes the local host-side framework classes present in the same Mach-O. They define the loading and presentation contract that the floating-menu UI sits inside.
+
+### LCOrbitCore registry and lifecycle
+
+Decoded instance state:
+
+| Ivar | Type | Purpose |
+|---|---|---|
+| _modules | NSMutableDictionary | Registered module objects keyed by identifier |
+| _observers | NSMutableArray | Notification observer tokens |
+| _moduleOrder | NSMutableArray | Deterministic registration order |
+| _runningModules | NSMutableSet | Currently started module identifiers |
+| _started | BOOL | Whether the core has entered its started state |
+| _context | LCOrbitContext | Shared overlay/event context |
+
+Confirmed behavior:
+
+1. registerModule: requires the main thread, obtains moduleIdentifier, rejects an empty identifier and rejects duplicate identifiers. It stores the module in _modules, appends the identifier to _moduleOrder, and synchronizes immediately when the core has already started.
+2. isModuleEnabled: builds the host preference key LCOrbit.module.<moduleIdentifier>.enabled and reads it from the LCOrbit preferences module. When no value exists, the default is enabled.
+3. setModule:enabled: requires the main thread, writes the module-enabled state to the host preferences module, and calls synchronizeModuleStates when the core is already started.
+4. synchronizeModuleStates walks _moduleOrder. Enabled modules not yet in _runningModules receive orbitDidStartWithContext: and are recorded as running. Modules that are no longer enabled are removed from _runningModules and receive orbitWillStop.
+5. notifyModules:scene: synchronizes module state first, then forwards the lifecycle event to running modules. It prefers orbitDidReceiveLifecycleEvent:scene: and falls back to orbitDidReceiveLifecycleEvent: when the scene-aware selector is not implemented.
+
+### Startup observers and scene forwarding
+
+start requires the main thread, synchronizes module states, installs notification observers, then schedules an additional lifecycle notification pass on the main queue. The observer block recognizes UIWindowDidBecomeVisibleNotification, identifies the visible UIWindow or its UIWindowScene, and passes the associated scene to notifyModules. This is how the module system notices host/guest window and scene changes without making each UI module independently install duplicate observers.
+
+notifyModules:scene: also publishes a lifecycle event through LCOrbitContext.events. The payload may contain guest metadata and a guest identifier when the source scene/window is associated with a Guest.
+
+### LCOrbitContext
+
+LCOrbitContext is a small immutable context object with two read-only properties:
+
+- overlays — LCOrbitOverlayManager
+- events — LCOrbitEventBus
+
+The floating-menu module should use this shared context rather than creating a parallel overlay/event infrastructure.
+
+### LCOrbitOverlayManager
+
+Decoded state consists of:
+
+- _window — one UIWindow for the active scene;
+- _modules — dictionary of mounted module views keyed by module identifier.
+
+mountModule:inScene: requires the main thread and a non-empty module identifier. It obtains the scene coordinate-space bounds, creates or reuses a UIWindow initialized with initWithWindowScene:, sets the window background to clear, sets its window level to UIWindowLevelNormal, installs a clear root UIViewController, updates the frame, then mounts the module's view into that root view. The module view receives the scene-sized frame and flexible width/height autoresizing. It is stored in _modules and starts hidden until explicitly made visible.
+
+updateFrame re-reads the active UIWindowScene coordinate-space bounds, updates the overlay window frame, and updates mounted module view frames. setModule:visible: only changes the mounted view's hidden state. unmountModule: removes the corresponding view and dictionary entry; when the last module is removed, clearScene hides the window, clears the root view's subviews, clears the root controller, and releases the scene overlay state.
+
+**Important:** this implementation shares one normal-level transparent UIWindow between modules in a scene. Creating a second independent floating window for a visual redesign could change hit-testing, z-order, scene attachment, and multitasking behavior.
+
+### LCOrbitEventBus
+
+LCOrbitEventBus wraps NSNotificationCenter:
+
+- subscribe:handler: registers a notification observer for a named event and stores the observer token;
+- unsubscribe: removes the token from the notification center and its internal token collection;
+- publish:payload: posts the event name with the supplied payload in userInfo.
+
+### Safe redesign boundary
+
+The floating-menu UI is hosted as a module view mounted into LCOrbitOverlayManager's shared UIWindow. Keep module registration, main-thread requirements, shared context, lifecycle selectors, scene forwarding, event bus, and mount/unmount behavior intact. A UI-only change should replace or restyle the module's own views while preserving the host lifecycle and overlay contract.
