@@ -23,3 +23,4 @@
 - [PiP、存储、日志和更新服务](RUNTIME_SERVICES_STORAGE_PIP_UPDATES.md)
 - [插件清单、Guest 分配与共享](TWEAK_MANAGEMENT_AND_SHARING.md)
 - [Guest UIKit 诊断与安全区兼容](GUEST_UI_DIAGNOSTICS.md)
+- [UI 重建方案与功能回归边界](UI_RECONSTRUCTION_PLAN.md)
