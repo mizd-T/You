@@ -61,3 +61,21 @@ The compact tool column also respects the existing Guest-scoped Restart setting:
 - PiP stop remains conditional on active PiP.
 
 The live footer and FMDockPreviewView use the same action count/order. This reuses the original restart action and preference; it does not add another preference or change host restart behavior.
+
+
+## Iteration 1 refinement — verified build v2
+
+- Source commit: f67e5eb410e5e35a80be456c0fe6b04d1d0d2ea0
+- GitHub Actions: https://github.com/mizd-T/You/actions/runs/47767342973
+- Result: success; test and build steps and artifact upload all succeeded.
+- Artifact ID: 16036721683
+- File: LCFloatingMenu.dylib
+- Size: 1,132,056 bytes
+- SHA-256: b909db588d761fdb519a43a1a4df341fc7ea858045ff7fdfb22e271be61ddd62
+- Format: Mach-O arm64 dynamic library
+- Minimum iOS: 16.0
+- SDK: 18.5
+- Install name: @rpath/LCFloatingMenu.dylib
+- Code signature: unsigned
+
+The build includes the optional Guest-only Restart footer action controlled by the existing showRestart preference, and the matching preview layout.
