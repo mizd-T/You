@@ -728,3 +728,50 @@ LCOrbitEventBus wraps NSNotificationCenter:
 ### Safe redesign boundary
 
 The floating-menu UI is hosted as a module view mounted into LCOrbitOverlayManager's shared UIWindow. Keep module registration, main-thread requirements, shared context, lifecycle selectors, scene forwarding, event bus, and mount/unmount behavior intact. A UI-only change should replace or restyle the module's own views while preserving the host lifecycle and overlay contract.
+
+
+## 18. FloatingMenu installation and scene attachment
+
+### Foreground-scene selection
+
+\`foregroundScene\` iterates UIApplication.shared.connectedScenes, filters for UIWindowScene instances, and selects the scene whose activationState is foreground-active (state 0). It does not blindly use the first connected scene.
+
+### installIfPossible
+
+The installation path:
+
+1. Obtains the active foreground UIWindowScene and its coordinate-space bounds.
+2. Checks Guest/host context. When there is no Guest context, the host must be in its own UI; otherwise installation is deferred.
+3. Checks required host selectors dynamically with NSSelectorFromString/respondsToSelector before proceeding, preserving compatibility with host versions that may not expose every optional hook.
+4. If the existing attached window belongs to a different scene, calls detachFromScene before attaching to the new scene.
+5. Stores the active scene weakly and registers for trait changes on supported OS versions.
+6. Calls the shared Overlay Manager's mountModule:inScene: using the exact module identifier FloatingMenu.
+7. Stores the returned module view as overlayView, obtains the Overlay Manager's shared window, and stores it as FMManager.window.
+8. Applies the current system/menu appearance, restores orb position and edge side, restores the active page/apps state, and remembers the current app.
+9. Installs scene/window/touch observers and updates settings content when a settings window already exists.
+
+### Two-window distinction
+
+There are two separate window roles:
+
+- FMManager.window is obtained from LCOrbitContext.overlays.window. It is the shared, normal-level transparent overlay window managed by LCOrbitOverlayManager.
+- FMManager.settingsWindow is a separate window used for the settings UI. installIfPossible updates its frame independently from the shared module overlay window.
+
+Do not merge these roles when rebuilding the UI. The module's orb/panel view is mounted in the shared overlay; the settings interface has its own presentation and key-window handling.
+
+### detachFromScene
+
+The detach path reverses installation:
+
+- stops droplet-pull motion;
+- invalidates the orb update timer and pending launch;
+- cancels appearance polling and unregisters trait-change observation;
+- removes the orb/dimensions preview hosts;
+- clears settings-window/navigation/screen/scroll references;
+- persists the App scroll position and marks it for restoration;
+- hides and clears the settings window's root controller;
+- restores the previous key window when it remains visible and belongs to the active scene;
+- calls Overlay Manager unmountModule: with the FloatingMenu module identifier;
+- clears overlayView, FMManager.window, orb, and panel references.
+
+This lifecycle is triggered by scene changes and host-context transitions. A redesign must not keep stale views attached to an old UIWindowScene or bypass the previous-key-window restoration path.
