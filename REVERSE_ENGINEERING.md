@@ -145,3 +145,100 @@ This is important for scope control: the dylib contains more than presentation c
 4. Only after source/build inputs are available, implement visual changes in source and run an install/test cycle.
 
 No binary patch is included in this report. Directly editing machine instructions or Objective-C metadata without a reproducible build and runtime tests would risk breaking the menu, gestures, or multitasking integration.
+
+
+## 8. Dock settings — recovered control mapping
+
+This section was added after decoding the constant Objective-C dictionary and array objects referenced by \`FMDockOption\`, then cross-checking the values against \`addPositionRows:\`, \`addHandleRows:\`, \`addOpacityRows:\`, \`addTrayRows:\`, \`whenHolds:\`, and the change handlers.
+
+### Group headings
+
+The group title array is directly recoverable:
+
+| Group index | Chinese heading | SF Symbol |
+|---:|---|---|
+| 0 | 回弹 | \`arrow.left.and.right\` |
+| 1 | 微珠 | \`capsule.portrait\` |
+| 2 | 透明度 | \`circle.lefthalf.filled\` |
+| 3 | 展开栏 | \`square.grid.2x2\` |
+
+### Group 0 — 回弹
+
+| Control | Preference key | Default | Minimum | Maximum | Step | Unit |
+|---|---|---:|---:|---:|---:|---|
+| 吸边动画时长 | \`orbSnapDuration\` | 0.34 | 0.20 | 0.65 | 0.01 | 秒 |
+| 吸边回弹阻尼 | \`orbSnapDamping\` | 0.78 | 0.65 | 1.00 | 0.01 | % |
+
+Both are added unconditionally to group 0 by \`addPositionRows:\`.
+
+### Group 1 — 微珠
+
+The mode selector has three exact item titles: \`胶囊\`, \`水滴\`, \`拉动水滴\`. The selector is a composite control, not a simple one-key enum:
+
+- \`orbHandleStyle\` is read as a floating-point preference.
+- \`orbDropletPull\` is read as a Boolean preference.
+- The selected segment is 2 when \`orbDropletPull\` is true; otherwise it is 1 when \`orbHandleStyle >= 0.5\`, or 0 when it is below 0.5.
+- The selector uses the UI routing key \`orbHandleCombined\`; the segment-change handler writes the underlying preferences.
+
+| Control | Preference key | Default | Minimum | Maximum | Step | Unit | Visibility |
+|---|---|---:|---:|---:|---:|---|---|
+| 凸出宽度 | \`orbHandleReach\` | 22 | 14 | 34 | 1 | 点 | Always |
+| 凹角弧度 | \`orbDropletCurve\` | 1.00 | 0.40 | 2.00 | 0.05 | % | Droplet mode |
+| 上下延长度 | \`orbDropletExtend\` | 1.00 | 0.40 | 2.50 | 0.05 | % | Droplet mode |
+| 底座厚度 | \`orbDropletBase\` | 0 | 0 | 16 | 1 | 点 | Droplet mode |
+| 长度 | \`orbHandleLength\` | 80 | 56 | 140 | 2 | 点 | Always |
+| 圆角 | \`orbCapsuleCorner\` | 0.83 | 0.55 | 1.00 | 0.01 | % | Capsule mode |
+| 柔和度 | \`orbSoftness\` | 1.00 | 0.40 | 1.60 | 0.05 | % | Always |
+| 背景散光长度 | \`orbGlowLength\` | 56 | 0 | 100 | 1 | 点 | Always |
+| 背景散光亮度 | \`orbGlowBrightness\` | 0.16 | 0 | 0.35 | 0.01 | % | Always |
+
+Additional controls directly seen in \`addHandleRows:\`:
+
+- \`glowLine\` switch, title \`发光呼吸灯\`, default ON.
+- \`redBreathingLight\` switch, title \`红色呼吸灯\`, default ON, conditional visibility code 4.
+- \`blueBreathingLight\` switch, title \`装饰呼吸灯\`, default OFF.
+- \`orbGlowColor\` color row, title \`呼吸灯颜色\`, default hex \`#3899FF\`.
+
+The method also creates a contextual explanatory note below these controls. The \`whenHolds:\` implementation establishes the following conditions: condition 1 means \`orbHandleStyle < 0.5\`; condition 2 means \`orbHandleStyle >= 0.5\`; condition 3 means \`idleFade\` is enabled; condition 4 means the system is not using the adaptive switcher and \`compactMode\` is enabled; condition 5 means the system is not using the adaptive switcher and \`compactMode\` is disabled; condition 6 means the adaptive switcher is active.
+
+### Group 2 — 透明度
+
+| Control | Preference key | Default | Minimum | Maximum | Step | Unit | Visibility |
+|---|---|---:|---:|---:|---:|---|---|
+| 平时的透明度 | \`idleAlpha\` | 0.72 | 0.25 | 1.00 | 0.05 | % | Always |
+| 停手多久后淡化 | \`fadeDelay\` | 5 | 2 | 15 | 1 | 秒 | When \`idleFade\` is ON |
+| 淡化后的透明度 | \`fadedOpacity\` | 0.20 | 0.05 | 0.60 | 0.05 | % | When \`idleFade\` is ON |
+
+The switch \`idleFade\`, title \`停手后自动淡化\`, defaults to ON. Its explanatory text says that the collapsed bead gradually fades after inactivity and returns to full visibility on touch. The two fade controls are attached with visibility condition 3, which is verified to evaluate \`idleFade\`.
+
+### Group 3 — 展开栏
+
+The following slider dictionaries were decoded from the static option tables:
+
+| Control | Preference key | Default | Minimum | Maximum | Step | Unit | Visibility |
+|---|---|---:|---:|---:|---:|---|---|
+| 弹出菜单缩放 | \`panelScale\` | 1.00 | 0.50 | 1.20 | 0.05 | % | Always |
+| 上方留白 | \`menuTopPadding\` | 0 | -16 | 40 | 1 | 点 | Always |
+| 上下延展长度 | \`menuExtension\` | 28 | 12 | 44 | 1 | 点 | Always |
+| 外框圆角半径 | \`menuCornerRadius\` | 26 | 8 | 36 | 1 | 点 | Always |
+| 凹角弧度 | \`menuCurveSoftness\` | 0.64 | 0.20 | 0.90 | 0.01 | % | Always |
+| 图标模式图标大小 | \`menuCompactIconSize\` | 46 | 28 | 50 | 1 | 点 | \`when=4\` |
+| 列表模式图标大小 | \`menuListIconSize\` | 36 | 24 | 44 | 1 | 点 | \`when=5\` |
+| 自适应 Dock 图标大小 | \`adaptiveDockIconSize\` | 36 | 24 | 50 | 1 | 点 | \`when=6\` |
+
+Other controls identified in \`addTrayRows:\` include:
+
+- \`compactMode\` switch, title \`精简模式（单列图标）\`, default OFF.
+- Three-segment \`popAnimation\` control with exact options \`逐个\`, \`一起\`, \`关\`.
+- On iOS 26 and later, a two-segment \`clearGlass\` material control with exact options \`标准玻璃\`, \`透明玻璃\`.
+- \`glassTint\` slider: default 0, range 0–0.15, step 0.01, title \`玻璃主题着色增强\`.
+
+The binary also contains switch rows titled \`图标玻璃底座\`, \`上方常规圆角\`, and \`预览底色跟随深浅\`. Their literal key arguments are not all conventional preference identifiers in the recovered string data, so they are deliberately not normalized to similarly named strings without further call-site tracing.
+
+### Persistence, clamping, and refresh behavior
+
+The slider callback reads the selected option dictionary's \`step\`, \`min\`, \`max\`, and \`key\` fields. It rounds the incoming slider value to the nearest step, clamps it to the min/max interval, updates the displayed and accessibility value, stages the value with \`FMStagePreference\`, reloads the preview, and schedules a commit.
+
+The delayed commit uses \`performSelector:withObject:afterDelay:\` with a 0.18-second delay. \`commitStagedSlider\` calls \`FMCommitStagedPreferences\` and then invokes the \`dockSettingsChanged\` callback when present.
+
+Switch changes write immediately through \`_SetPref\`, then update conditional row visibility, reload the preview, and invoke the callback. The segment-change path updates the relevant underlying preferences and similarly refreshes the preview and callback. This distinction matters for a UI rewrite: keep slider staging/debouncing and immediate switch commits intact.
