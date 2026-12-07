@@ -8,6 +8,7 @@ on:
     paths:
       - 'LCFloatingMenu/**'
       - 'LCOrbit/**'
+      - 'MultitaskSupport/**'
       - '.github/workflows/build-lcfloatingmenu.yml'
 
 permissions:
