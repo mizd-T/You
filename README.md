@@ -17,3 +17,4 @@
 - [完整静态逆向报告](REVERSE_ENGINEERING.md)
 - [Objective-C 类与状态接口地图](CLASS_MAP.md)
 - [悬浮球手势与抽屉形变分析](GESTURE_AND_MORPH.md)
+- [多任务卡片与 Deck 动画分析](TASK_CARD_AND_DECK.md)
