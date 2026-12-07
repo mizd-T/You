@@ -19,3 +19,4 @@
 - [悬浮球手势与抽屉形变分析](GESTURE_AND_MORPH.md)
 - [多任务卡片与 Deck 动画分析](TASK_CARD_AND_DECK.md)
 - [Dock 预览测量与动画分析](DOCK_PREVIEW_LAYOUT.md)
+- [应用列表、启动、隐藏与配置导入导出](APP_LIST_LAUNCH_AND_CONFIG.md)
