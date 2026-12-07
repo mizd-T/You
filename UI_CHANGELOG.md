@@ -79,3 +79,17 @@ The live footer and FMDockPreviewView use the same action count/order. This reus
 - Code signature: unsigned
 
 The build includes the optional Guest-only Restart footer action controlled by the existing showRestart preference, and the matching preview layout.
+
+## Iteration 2 — cleaner Liquid Glass controls
+
+- The compact drawer uses the iOS 26+ clear native glass style by default; an explicit saved user choice still takes precedence.
+- Removed the extra material backing layer from compact mode so the native glass can sample the real Guest/host content instead of looking like a cloudy opaque pill.
+- App icon glass plates are now opt-in (default off); genuine app icons retain their own icon shape and the original 63pt touch row.
+- Compact footer actions use a 44pt tile with quieter theme-tinted fill, softer rim and reduced shadow. The fixed footer hit regions are unchanged.
+- Normal app rows are more translucent and the compact drawer shadow is lighter.
+- Added brief press/release feedback to app rows and footer controls. Reduce Motion avoids the scale animation.
+- The Dock settings preview now uses the same 44pt footer tiles and matching material treatment as the live drawer.
+
+No Guest inventory, launch/close callback, favorites identity, scroll range, preference key, task placement, PiP route, plugin assignment or host-window lifecycle was changed.
+
+Status: source and regression expectations updated; a new CI run is required. CI and preview tests do not replace iPhone real-device visual verification.
