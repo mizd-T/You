@@ -1149,7 +1149,7 @@ static void FMSetDrawerOutline(UIView *glass,CALayer *shadow,UIBezierPath *outli
 @end
 
 static BOOL FMClearGlassEnabled(void) {
-    if(@available(iOS 26.0,*)) return BoolPref(@"clearGlass",YES);
+    if(@available(iOS 26.0,*)) return BoolPref(@"clearGlass",NO);
     return NO;
 }
 static CGFloat FMGlassTintStrength(void) {
@@ -2472,7 +2472,7 @@ static UIImage *FMLogoBadgeImage(CGFloat diameter) {
     // 精简模式保持原样：窄抽屉里那层不透明的夜间底把磨砂压成了实心色块，
     // 拖拽时尤其明显。这一档只做宿主界面原有的轻微底衬。
     BOOL compactDrawer=BoolPref(@"compactMode",NO);
-    BOOL wantsBacking=strong && !compactDrawer && (FMHostUI() || (nativeGlass && FMMenuDark()));
+    BOOL wantsBacking=strong && (FMHostUI() || (nativeGlass && FMMenuDark() && !compactDrawer));
     if(wantsBacking) {
         UIView *backing=[[UIView alloc] initWithFrame:material.contentView.bounds];
         backing.tag=9231; // Material backing, not content: the drawer morph leaves it alone.
@@ -4132,32 +4132,6 @@ static void FMDrawAppIcon(UIView *box,NSDictionary *app,CGFloat size,BOOL curren
 - (CGFloat)appRowHeight {
     return MAX(56,[self taskCloseSize]);
 }
-- (void)controlPressed:(UIControl *)control {
-    if(UIAccessibilityIsReduceMotionEnabled()) {
-        control.alpha=.78;
-        return;
-    }
-    [UIView animateWithDuration:.12 delay:0
-        options:UIViewAnimationOptionBeginFromCurrentState|UIViewAnimationOptionAllowUserInteraction
-        animations:^{
-            control.transform=CGAffineTransformMakeScale(.975,.975);
-            control.alpha=.84;
-        } completion:nil];
-}
-- (void)controlReleased:(UIControl *)control {
-    if(UIAccessibilityIsReduceMotionEnabled()) {
-        control.transform=CGAffineTransformIdentity;
-        control.alpha=1;
-        return;
-    }
-    [UIView animateWithDuration:.20 delay:0
-        usingSpringWithDamping:.78 initialSpringVelocity:0
-        options:UIViewAnimationOptionBeginFromCurrentState|UIViewAnimationOptionAllowUserInteraction
-        animations:^{
-            control.transform=CGAffineTransformIdentity;
-            control.alpha=1;
-        } completion:nil];
-}
 - (UIView *)appRow:(NSDictionary *)app {
     // Standard mode extends the drawer without changing its optical material.
     CGFloat height=[self appRowHeight];
@@ -4167,7 +4141,7 @@ static void FMDrawAppIcon(UIView *box,NSDictionary *app,CGFloat size,BOOL curren
     row.layer.cornerRadius=17;
     // Localized contrast only under list text, not behind the entire glass.
     row.backgroundColor=[FMThemeColor(FMColorRow) colorWithAlphaComponent:
-        FMHostUI()?(FMClearGlassEnabled()?.66:.78):FMReadableRowAlpha()];
+        FMHostUI()?(FMClearGlassEnabled()?.79:.88):FMReadableRowAlpha()];
     CGFloat iconSize=FMMenuStyleValue(@"menuListIconSize");
     UIView *icon=[self iconViewForApp:app size:iconSize];
     icon.frame=CGRectMake(12,(height-iconSize)*.5,iconSize,iconSize);
@@ -4201,8 +4175,6 @@ static void FMDrawAppIcon(UIView *box,NSDictionary *app,CGFloat size,BOOL curren
     objc_setAssociatedObject(row,@selector(switchFromRow:),app,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     [row addTarget:self action:@selector(switchFromRow:)
         forControlEvents:UIControlEventTouchUpInside];
-    [row addTarget:self action:@selector(controlPressed:) forControlEvents:UIControlEventTouchDown|UIControlEventTouchDragEnter];
-    [row addTarget:self action:@selector(controlReleased:) forControlEvents:UIControlEventTouchUpInside|UIControlEventTouchUpOutside|UIControlEventTouchCancel|UIControlEventTouchDragExit];
     if(!running) return row;
     // Sibling controls keep close taps independent of the row's switch action.
     UIView *container=[[UIView alloc] initWithFrame:row.frame];
@@ -4345,8 +4317,8 @@ static void FMDrawAppIcon(UIView *box,NSDictionary *app,CGFloat size,BOOL curren
     BOOL night=FMMenuDark();
     UIColor *shadowTint=UIColor.blackColor;
     shadow.layer.shadowColor=shadowTint.CGColor;
-    shadow.layer.shadowOpacity=small?(night?.20:.10):.14;
-    shadow.layer.shadowRadius=small?14:18;
+    shadow.layer.shadowOpacity=small?(night?.30:.18):.18;
+    shadow.layer.shadowRadius=small?18:22;
     shadow.layer.shadowOffset=CGSizeMake(0,3);
     // Both layouts share the same inward-curved side-notch silhouette.
     CGFloat radius=small?(compact?MIN(25,pw*.33):29):32;
@@ -4592,7 +4564,7 @@ static void FMDrawAppIcon(UIView *box,NSDictionary *app,CGFloat size,BOOL curren
             // around the app icon so compact/single-task tiles feel lighter. The plate
             // used to be drawn in the LC host only; it is what gives an icon its seat on
             // the glass, so it is a setting now and a Guest gets one too.
-            if(BoolPref(@"iconFrame",NO)) {
+            if(BoolPref(@"iconFrame",YES)) {
                 UIView *backing=[UIView new];
                 backing.translatesAutoresizingMaskIntoConstraints=NO;
                 backing.backgroundColor=[FMThemeColor(FMColorRow) colorWithAlphaComponent:
@@ -4624,8 +4596,6 @@ static void FMDrawAppIcon(UIView *box,NSDictionary *app,CGFloat size,BOOL curren
                                      app,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             [row addTarget:self action:@selector(switchFromRow:)
                 forControlEvents:UIControlEventTouchUpInside];
-            [row addTarget:self action:@selector(controlPressed:) forControlEvents:UIControlEventTouchDown|UIControlEventTouchDragEnter];
-            [row addTarget:self action:@selector(controlReleased:) forControlEvents:UIControlEventTouchUpInside|UIControlEventTouchUpOutside|UIControlEventTouchCancel|UIControlEventTouchDragExit];
             if([LCOrbitMultitask isRunningGuest:app]) {
                 CGFloat closeSize=MIN(32,24/MAX(.70,self.panelContentScale?:1));
                 UIView *container=[[UIView alloc] initWithFrame:CGRectMake(0,0,compactRowWidth,63)];
@@ -4911,7 +4881,7 @@ static void FMDrawAppIcon(UIView *box,NSDictionary *app,CGFloat size,BOOL curren
         button.accessibilityLabel=spec[2];
         button.accessibilityTraits=UIAccessibilityTraitButton;
         button.accessibilityHint=@"轻触执行";
-        CGFloat tileSize=compact?44:36;
+        CGFloat tileSize=compact?50:36;
         UIView *tile=[[UIView alloc] initWithFrame:
             CGRectMake((hit.size.width-tileSize)*.5,(hit.size.height-tileSize)*.5,
                        tileSize,tileSize)];
@@ -4921,24 +4891,24 @@ static void FMDrawAppIcon(UIView *box,NSDictionary *app,CGFloat size,BOOL curren
         }
         tile.layer.cornerRadius=tileSize*.26;
         tile.layer.cornerCurve=kCACornerCurveContinuous;
-        tile.backgroundColor=compact?[FMThemeColor(FMColorTool) colorWithAlphaComponent:FMMenuDark()?.18:.28]:FMClearGlassEnabled()?
+        tile.backgroundColor=compact?[UIColor.whiteColor colorWithAlphaComponent:FMMenuDark()?.10:.18]:FMClearGlassEnabled()?
             [FMThemeColor(FMColorTool) colorWithAlphaComponent:
                  UIAccessibilityIsReduceTransparencyEnabled()?.94:.48]:
             FMThemeColor(FMColorTool);
         tile.userInteractionEnabled=NO;
         tile.layer.borderWidth=.8;
         tile.layer.borderColor=[UIColor.whiteColor colorWithAlphaComponent:
-                                  FMMenuDark()?.34:.42].CGColor;
+                                  FMMenuDark()?.55:.28].CGColor;
         // The exact same optical tile size/radius rhythm as the Guest icons.
         tile.layer.shadowColor=UIColor.blackColor.CGColor;
-        tile.layer.shadowOpacity=FMMenuDark()?.10:.04;
-        tile.layer.shadowRadius=2;
+        tile.layer.shadowOpacity=FMMenuDark()?.20:.09;
+        tile.layer.shadowRadius=3;
         [button addSubview:tile];
         UIImageSymbolConfiguration *conf=[UIImageSymbolConfiguration
-           configurationWithPointSize:compact?20:22 weight:UIImageSymbolWeightSemibold];
+           configurationWithPointSize:compact?23:22 weight:UIImageSymbolWeightSemibold];
         UIImageView *glyph=[[UIImageView alloc] initWithImage:
                                      [UIImage systemImageNamed:spec[0] withConfiguration:conf]];
-        glyph.frame=CGRectInset(tile.bounds,compact?11:7,compact?11:7);
+        glyph.frame=CGRectInset(tile.bounds,compact?12:7,compact?12:7);
         glyph.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
         glyph.contentMode=UIViewContentModeScaleAspectFit;
         BOOL easterEgg=BoolPref(@"easterEggIOSTheme",NO);
@@ -4947,8 +4917,6 @@ static void FMDrawAppIcon(UIView *box,NSDictionary *app,CGFloat size,BOOL curren
         [tile addSubview:glyph];
         [button addTarget:self action:NSSelectorFromString(spec[1])
                     forControlEvents:UIControlEventTouchUpInside];
-        [button addTarget:self action:@selector(controlPressed:) forControlEvents:UIControlEventTouchDown|UIControlEventTouchDragEnter];
-        [button addTarget:self action:@selector(controlReleased:) forControlEvents:UIControlEventTouchUpInside|UIControlEventTouchUpOutside|UIControlEventTouchCancel|UIControlEventTouchDragExit];
         if([spec[0] isEqualToString:@"house.fill"]) {
             UILongPressGestureRecognizer *homeHold=[[UILongPressGestureRecognizer alloc]
                 initWithTarget:self action:@selector(holdHomeButton:)];
@@ -5891,11 +5859,11 @@ static UIImage *FMCreateWinterSnowImage(FMSnowflakeStyle style) {
     SetPref(@"orbDropletPull",@NO);
     SetPref(@"idleAlpha",@(.72));SetPref(@"idleFade",@YES);
     SetPref(@"compactMode",@NO);SetPref(@"panelScale",@(1.0));
-    SetPref(@"popAnimation",@0);SetPref(@"iconFrame",@NO);SetPref(@"glowLine",@YES);
+    SetPref(@"popAnimation",@0);SetPref(@"iconFrame",@YES);SetPref(@"glowLine",@YES);
     SetPref(@"redBreathingLight",@YES);SetPref(@"blueBreathingLight",@NO);
     SetPref(@"orbGlowColor",@"#3899FF");
     SetPref(@"roundedTop",@YES);SetPref(@"previewFollowsMode",@YES);
-    SetPref(@"glassTint",@(0));SetPref(@"clearGlass",@YES);
+    SetPref(@"glassTint",@(0));SetPref(@"clearGlass",@NO);
 }
 
 - (void)pinApp:(UIControl *)button {
@@ -6786,7 +6754,7 @@ static BOOL sHasAttemptedAutoLaunch=NO;
     // Adaptive Dock is a different surface from the legacy drawer. Its icon
     // size follows the dedicated slider, regardless of compact/list mode.
     CGFloat iconSize=FMMenuStyleValue(@"adaptiveDockIconSize");
-    UIColor *iconFrameColor=compact&&BoolPref(@"iconFrame",NO)?
+    UIColor *iconFrameColor=compact&&BoolPref(@"iconFrame",YES)?
         [FMThemeColor(FMColorRow) colorWithAlphaComponent:FMClearGlassEnabled()?.64:.74]:nil;
     __weak typeof(self) weakSelf=self;
     NSError *error=nil;
@@ -8106,18 +8074,18 @@ static UIView *FMDockCard(UIStackView *rows) {
     UIView *tile=[[UIView alloc] initWithFrame:CGRectMake(0,0,size,size)];
     tile.layer.cornerRadius=size*.26;
     tile.layer.cornerCurve=kCACornerCurveContinuous;
-    tile.backgroundColor=compact?[FMThemeColor(FMColorTool) colorWithAlphaComponent:dark?.18:.28]:FMClearGlassEnabled()?
+    tile.backgroundColor=compact?[UIColor.whiteColor colorWithAlphaComponent:dark?.10:.18]:FMClearGlassEnabled()?
         [FMThemeColor(FMColorTool) colorWithAlphaComponent:UIAccessibilityIsReduceTransparencyEnabled()?.94:.48]:
         FMThemeColor(FMColorTool);
     tile.layer.borderWidth=.8;
-    tile.layer.borderColor=[UIColor.whiteColor colorWithAlphaComponent:dark?.34:.42].CGColor;
+    tile.layer.borderColor=[UIColor.whiteColor colorWithAlphaComponent:dark?.55:.28].CGColor;
     tile.layer.shadowColor=UIColor.blackColor.CGColor;
-    tile.layer.shadowOpacity=dark?.10:.04;
-    tile.layer.shadowRadius=2;
+    tile.layer.shadowOpacity=dark?.20:.09;
+    tile.layer.shadowRadius=3;
     UIImageSymbolConfiguration *configuration=[UIImageSymbolConfiguration
-        configurationWithPointSize:compact?20:22 weight:UIImageSymbolWeightSemibold];
+        configurationWithPointSize:compact?23:22 weight:UIImageSymbolWeightSemibold];
     UIImageView *glyph=[[UIImageView alloc] initWithImage:[UIImage systemImageNamed:symbol withConfiguration:configuration]];
-    glyph.frame=CGRectInset(tile.bounds,compact?11:7,compact?11:7);
+    glyph.frame=CGRectInset(tile.bounds,compact?12:7,compact?12:7);
     glyph.contentMode=UIViewContentModeScaleAspectFit;
     BOOL easterEgg=BoolPref(@"easterEggIOSTheme",NO);
     glyph.tintColor=compact?FMThemeColor(FMColorText):(FMClearGlassEnabled()||easterEgg)?FMThemeColor(FMColorText):FMAccent();
@@ -8140,7 +8108,7 @@ static UIView *FMDockCard(UIStackView *rows) {
         CGFloat top=_listTop,size=FMMenuStyleValue(@"menuCompactIconSize"),width=pw-6;
         for(NSUInteger index=0;index<3;index++) {
             UIView *row=[[UIView alloc] initWithFrame:CGRectMake(3,top+index*66,width,63)];
-            if(BoolPref(@"iconFrame",NO)) {
+            if(BoolPref(@"iconFrame",YES)) {
                 CGFloat backingSize=round(size+8);
                 UIView *backing=[[UIView alloc] initWithFrame:CGRectMake((width-backingSize)*.5,(63-backingSize)*.5,backingSize,backingSize)];
                 backing.backgroundColor=[FMThemeColor(FMColorRow) colorWithAlphaComponent:FMClearGlassEnabled()?.64:.74];
@@ -8168,7 +8136,7 @@ static UIView *FMDockCard(UIStackView *rows) {
         if([LCOrbitMultitask isPiPActive]) [footerGlyphs addObject:@"pip.exit"];
         CGFloat slot=(footerHeight-4)/MAX(1,footerGlyphs.count);
         for(NSUInteger index=0;index<footerGlyphs.count;index++) {
-            UIView *tile=[self footerTile:footerGlyphs[index] compact:YES size:44];
+            UIView *tile=[self footerTile:footerGlyphs[index] compact:YES size:50];
             tile.center=CGPointMake(width*.5,4+index*slot+slot*.5);
             [bar addSubview:tile];
             [items addObject:tile];
@@ -8194,7 +8162,7 @@ static UIView *FMDockCard(UIStackView *rows) {
         for(NSUInteger index=0;index<3;index++) {
             UIView *row=[[UIView alloc] initWithFrame:CGRectMake(12,top+index*(rowHeight+4),inner,rowHeight)];
             row.backgroundColor=[FMThemeColor(FMColorRow) colorWithAlphaComponent:
-                FMHostUI()?(FMClearGlassEnabled()?.66:.78):FMReadableRowAlpha()];
+                FMHostUI()?(FMClearGlassEnabled()?.79:.88):FMReadableRowAlpha()];
             row.layer.cornerRadius=17;
             UIView *icon=[self iconForSlot:index size:size apps:apps];
             icon.frame=CGRectMake(12,(rowHeight-size)*.5,size,size);
@@ -8794,7 +8762,7 @@ static UIView *FMDockCard(UIStackView *rows) {
 - (void)addTrayRows:(UIStackView *)rows {
     FMDockGroup group=FMDockGroupTray;
     [self add:[self switchRow:@"精简模式（单列图标）" key:@"compactMode" defaultValue:NO] to:rows group:group when:FMDockWhenAlways];
-    [self add:[self switchRow:@"图标玻璃底座" key:@"iconFrame" defaultValue:NO] to:rows group:group when:FMDockWhenCompact];
+    [self add:[self switchRow:@"图标玻璃底座" key:@"iconFrame" defaultValue:YES] to:rows group:group when:FMDockWhenCompact];
     [self add:[self switchRow:@"上方常规圆角" key:@"roundedTop" defaultValue:YES] to:rows group:group when:FMDockWhenAlways];
     [self add:[self switchRow:@"预览底色跟随深浅" key:@"previewFollowsMode" defaultValue:YES] to:rows group:group when:FMDockWhenAlways];
     [self addSlider:FMDockOption(@"panelScale",nil) to:rows group:group when:FMDockWhenAlways];
@@ -8809,7 +8777,7 @@ static UIView *FMDockCard(UIStackView *rows) {
     [self add:[self segmentRow:@"弹出动画" items:@[@"逐个",@"一起",@"关"] key:@"popAnimation" selected:FMPopMode()]
            to:rows group:group when:FMDockWhenAlways];
     if(@available(iOS 26.0,*)) {
-        [self add:[self segmentRow:@"材质" items:@[@"标准玻璃",@"透明玻璃"] key:@"clearGlass" selected:BoolPref(@"clearGlass",YES)?1:0]
+        [self add:[self segmentRow:@"材质" items:@[@"标准玻璃",@"透明玻璃"] key:@"clearGlass" selected:BoolPref(@"clearGlass",NO)?1:0]
                to:rows group:group when:FMDockWhenAlways];
     }
     [self addSlider:FMDockOption(@"glassTint",nil) to:rows group:group when:FMDockWhenAlways];
