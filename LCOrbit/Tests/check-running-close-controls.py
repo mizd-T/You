@@ -20,12 +20,14 @@ compact_footer=footer[footer.index("if(compact) {"):footer.index("} else {",foot
 assert "返回首页" in compact_footer and "@selector(compactReturnHome)" in compact_footer, "compact footer must use dedicated home action"
 for required in ["@selector(openSettings)", "@selector(toggle)"]:
     assert required in compact_footer, "compact footer must contain "+required
-for forbidden in ["@selector(goHome)", "@selector(restart)", "@selector(closeMultitaskGuest)"]:
+for forbidden in ["@selector(goHome)", "@selector(closeMultitaskGuest)"]:
     assert forbidden not in compact_footer, "compact footer must not contain "+forbidden
+assert 'if(!FMHostUI() && BoolPref(@"showRestart",YES))' in compact_footer, "compact Restart must follow the existing Guest-only preference"
+assert '@selector(restart)' in compact_footer, "compact Restart must use the existing restart action"
 home=src[src.index("- (void)compactReturnHome {"):src.index("- (void)goHome {")]
 assert "[LCOrbitMultitask showHome]" in home and '[self launchPath:@"ui" uuid:nil]' in home, "compact Home must navigate to LC in both task modes"
 assert "confirmTitle:" not in home, "compact Home must not ask for confirmation"
-assert "NSUInteger compactActions=3+([LCOrbitMultitask isPiPActive]?1:0);" in src, "compact footer must reserve Home, Settings, Collapse and an optional PiP slot"
+assert 'NSUInteger compactActions=3+((!FMHostUI()&&BoolPref(@"showRestart",YES))?1:0)+([LCOrbitMultitask isPiPActive]?1:0);' in src, "compact footer must reserve core tools, optional Guest Restart and optional PiP"
 assert "CGFloat slot=compact?(height-4)/MAX(1,items.count)" in src, "compact footer must distribute hit targets for the actual action count"
 assert "closePictureInPicture" in compact_footer and "关闭画中画" in compact_footer, "compact drawer must expose an explicit PiP stop fallback"
 assert "stopPiPIfActive:&error" in src, "PiP close must call the host stop API without terminating a Guest"

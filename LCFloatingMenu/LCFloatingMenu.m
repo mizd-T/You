@@ -4248,7 +4248,7 @@ static void FMDrawAppIcon(UIView *box,NSDictionary *app,CGFloat size,BOOL curren
     // The shortcut strip is useful only when it does not repeat the entire app list.
     BOOL showsFavorites=small && !compact && pinnedForHeader.count>0 && pinnedForHeader.count<appCount;
     // Compact footer keeps Home, Settings and Collapse in one vertical icon-tile column.
-    NSUInteger compactActions=3+([LCOrbitMultitask isPiPActive]?1:0);
+    NSUInteger compactActions=3+((!FMHostUI()&&BoolPref(@"showRestart",YES))?1:0)+([LCOrbitMultitask isPiPActive]?1:0);
     CGFloat actualScale=small?MIN(Clamp(FloatPref(@"panelScale",1.0),.50,1.20),
                                    (usableWidth-20)/pw):1;
     if(!isfinite(actualScale) || actualScale<.50) return;
@@ -4832,6 +4832,8 @@ static void FMDrawAppIcon(UIView *box,NSDictionary *app,CGFloat size,BOOL curren
     NSMutableArray<NSArray*> *items=[NSMutableArray array];
     if(compact) {
         [items addObject:@[@"house.fill",NSStringFromSelector(@selector(compactReturnHome)),@"返回首页"]];
+        if(!FMHostUI() && BoolPref(@"showRestart",YES))
+            [items addObject:@[@"arrow.clockwise",NSStringFromSelector(@selector(restart)),@"重新启动"]];
         [items addObject:@[@"gearshape.fill",NSStringFromSelector(@selector(openSettings)),@"设置"]];
         [items addObject:@[self.left?@"chevron.compact.left":@"chevron.compact.right",
                            NSStringFromSelector(@selector(toggle)),@"收起菜单"]];
@@ -7979,7 +7981,7 @@ static UIView *FMDockCard(UIStackView *rows) {
     CGFloat shoulder=FMMenuStyleValue(@"menuExtension")*(_compact?22./28:1);
     CGFloat headroom=[manager menuHeadroom:_compact];
     CGFloat rowHeight=_compact?63:MAX(56,48/MAX(.50,_actual));
-    NSUInteger compactActionCount=3+([LCOrbitMultitask isPiPActive]?1:0);
+    NSUInteger compactActionCount=3+((!FMHostUI()&&BoolPref(@"showRestart",YES))?1:0)+([LCOrbitMultitask isPiPActive]?1:0);
     CGFloat footer=_compact?(10+compactActionCount*63+3):44;
     _pw=_compact?108:310;
     NSArray<NSDictionary *> *pinned=[manager pinnedApps];
@@ -8127,9 +8129,10 @@ static UIView *FMDockCard(UIStackView *rows) {
         UIView *divider=FMMakeGlowSeparator(CGRectMake(13,0,width-26,1.0));
         [bar addSubview:divider];
         [dividers addObject:divider];
-        NSMutableArray<NSString *> *footerGlyphs=[NSMutableArray arrayWithObjects:
-            @"house.fill",@"gearshape.fill",
-            _left?@"chevron.compact.left":@"chevron.compact.right",nil];
+        NSMutableArray<NSString *> *footerGlyphs=[NSMutableArray arrayWithObject:@"house.fill"];
+        if(!FMHostUI() && BoolPref(@"showRestart",YES)) [footerGlyphs addObject:@"arrow.clockwise"];
+        [footerGlyphs addObjectsFromArray:@[@"gearshape.fill",
+            _left?@"chevron.compact.left":@"chevron.compact.right"]];
         if([LCOrbitMultitask isPiPActive]) [footerGlyphs addObject:@"pip.exit"];
         CGFloat slot=(footerHeight-4)/MAX(1,footerGlyphs.count);
         for(NSUInteger index=0;index<footerGlyphs.count;index++) {

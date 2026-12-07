@@ -50,3 +50,14 @@ There were compiler warnings (six reported by Clang), but no compiler errors. Th
 - Code signature: none in the produced artifact; it is unsigned and must go through the intended signing/installation workflow before use.
 
 This rebuild is source-based and is not expected to be byte-for-byte identical to the uploaded original dylib. It is a dylib build, not an IPA.
+
+
+## Iteration 1 refinement — optional Restart tile
+
+The compact tool column also respects the existing Guest-scoped Restart setting:
+- Home is always present.
+- Restart appears only outside LC host UI and only when showRestart is enabled (default ON).
+- Settings and Collapse remain fixed.
+- PiP stop remains conditional on active PiP.
+
+The live footer and FMDockPreviewView use the same action count/order. This reuses the original restart action and preference; it does not add another preference or change host restart behavior.

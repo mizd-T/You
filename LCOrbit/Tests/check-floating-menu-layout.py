@@ -9,7 +9,7 @@ def require(fragment, label):
 
 require("compact?108:310", "108pt compact / 310pt normal drawer widths")
 require("pinnedForHeader.count>0 && pinnedForHeader.count<appCount", "favorites shortcut only when it avoids duplicating the full app list")
-require("NSUInteger compactActions=3+([LCOrbitMultitask isPiPActive]?1:0);", "three fixed compact footer controls plus optional PiP")
+require("NSUInteger compactActions=3+((!FMHostUI()&&BoolPref(@\"showRestart\",YES))?1:0)+([LCOrbitMultitask isPiPActive]?1:0);", "three fixed compact footer controls plus optional Guest Restart and PiP")
 require('NSStringFromSelector(@selector(compactReturnHome))', "compact Home action")
 require('NSStringFromSelector(@selector(openSettings))', "compact Settings action")
 require('NSStringFromSelector(@selector(toggle))', "compact Collapse action")
@@ -20,7 +20,7 @@ require('SetPref(@"iconFrame",@YES)', "reset restores glass icon bases")
 require('CGFloat compactRowWidth=MAX(88,CGRectGetWidth(self.appsScroll.bounds));', "full-width compact hit targets")
 require('CGFloat rowWidth=MAX(216,CGRectGetWidth(self.appsScroll.bounds));', "normal rows follow the wider drawer")
 require('_pw=_compact?108:310;', "settings preview uses the same drawer width")
-require('NSUInteger compactActionCount=3+([LCOrbitMultitask isPiPActive]?1:0);', "preview measurement reserves three compact actions")
+require('NSUInteger compactActionCount=3+((!FMHostUI()&&BoolPref(@"showRestart",YES))?1:0)+([LCOrbitMultitask isPiPActive]?1:0);', "preview measurement reserves compact actions plus optional Guest Restart and PiP")
 require('CGFloat footerHeight=10+footerCount*63+3;', "preview footer height matches the live drawer")
 require('if(_favorites.count) {', "preview omits an empty/redundant favorites strip")
 require('CGFloat target=small?(compact?MIN(620,', "compact panel height fits app shelf plus footer")
@@ -33,7 +33,7 @@ if 'compact?50:36' not in footer:
     raise AssertionError("compact footer tiles must keep their 50pt icon-tile style")
 
 preview = source.split("- (void)buildContents {", 1)[1].split("\n- (void)build {", 1)[0]
-for symbol in ('@"house.fill"', '@"gearshape.fill"', '@"chevron.compact.left"', '@"pip.exit"'):
+for symbol in ('@"house.fill"', '@"gearshape.fill"', '@"chevron.compact.left"', '@"arrow.clockwise"', '@"pip.exit"'):
     if symbol not in preview:
         raise AssertionError(f"preview footer missing {symbol}")
 
