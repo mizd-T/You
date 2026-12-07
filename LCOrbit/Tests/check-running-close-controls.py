@@ -18,12 +18,14 @@ assert "[row.trailingAnchor constraintEqualToAnchor:container.trailingAnchor]" i
 footer=src[src.index("- (void)buildAppFooter:(UIView *)glass {"):src.index("    CGFloat w=glass.bounds.size.width;",src.index("- (void)buildAppFooter:(UIView *)glass {"))]
 compact_footer=footer[footer.index("if(compact) {"):footer.index("} else {",footer.index("if(compact) {"))]
 assert "返回首页" in compact_footer and "@selector(compactReturnHome)" in compact_footer, "compact footer must use dedicated home action"
-for forbidden in ["@selector(openSettings)", "@selector(toggle)", "@selector(goHome)", "@selector(restart)", "@selector(closeMultitaskGuest)"]:
+for required in ["@selector(openSettings)", "@selector(toggle)"]:
+    assert required in compact_footer, "compact footer must contain "+required
+for forbidden in ["@selector(goHome)", "@selector(restart)", "@selector(closeMultitaskGuest)"]:
     assert forbidden not in compact_footer, "compact footer must not contain "+forbidden
 home=src[src.index("- (void)compactReturnHome {"):src.index("- (void)goHome {")]
 assert "[LCOrbitMultitask showHome]" in home and '[self launchPath:@"ui" uuid:nil]' in home, "compact Home must navigate to LC in both task modes"
 assert "confirmTitle:" not in home, "compact Home must not ask for confirmation"
-assert "NSUInteger compactActions=1+([LCOrbitMultitask isPiPActive]?1:0);" in src, "compact footer must reserve a PiP-close slot only while active"
+assert "NSUInteger compactActions=3+([LCOrbitMultitask isPiPActive]?1:0);" in src, "compact footer must reserve Home, Settings, Collapse and an optional PiP slot"
 assert "CGFloat slot=compact?(height-4)/MAX(1,items.count)" in src, "compact footer must distribute hit targets for the actual action count"
 assert "closePictureInPicture" in compact_footer and "关闭画中画" in compact_footer, "compact drawer must expose an explicit PiP stop fallback"
 assert "stopPiPIfActive:&error" in src, "PiP close must call the host stop API without terminating a Guest"
