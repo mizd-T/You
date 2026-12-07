@@ -538,3 +538,100 @@ The mode setter paths also verify main-thread and host-UI state. When those requ
 After a successful mode change, the implementation updates the selector, records the chosen mode through the event logger, and requests a settings UI refresh. The host setters persist the mode in the shared preference dictionary, check \`lastError\`, call the relevant task-switcher/PiP refresh hooks where available, and post \`LCOrbitMultitaskConfigurationChanged\`.
 
 **UI-redesign constraint:** keep the mode as the same three-state integer, keep the adaptive-only presentation selector conditional, preserve the native-task-window branch, and retain the host/main-thread checks and configuration-changed notification. Replacing the selectors with independent switches would not match the original behavior.
+
+
+## 13. Appearance category — theme mode and custom accent colors
+
+### Appearance mode
+
+The \`appearanceModeControl:\` method builds a three-segment control. The exact item labels decoded from its static array are:
+
+| Segment index | Display title | Stored preference |
+|---:|---|---|
+| 0 | 跟随系统 | \`appearanceMode = 0\` |
+| 1 | 日间模式 | \`appearanceMode = 1\` |
+| 2 | 夜间模式 | \`appearanceMode = 2\` |
+
+The value is read and written through the host module-scoped key \`appearanceMode\`. The handler rejects out-of-range values, stores the selected integer using \`_SetPref\`, then dispatches an update to the main queue. The update path calls \`_FMMenuAppearance\`, applies the resulting \`UIUserInterfaceStyle\` override to the overlay and settings windows, redraws the menu, and updates settings content.
+
+### Custom accent colors
+
+The appearance category also provides the \`自定义主题配色\` page with separate rows:
+
+- \`日间主题色\`
+- \`夜间主题色\`
+
+The color picker converts the chosen color through \`_FMHex\` and stores it using \`_SetPref\`. The persistent keys are:
+
+- \`accentLight\` for the daytime accent;
+- \`accentDark\` for the nighttime accent.
+
+After changing a color, the implementation refreshes the settings-window palette, reapplies colors to already-loaded settings controllers, refreshes the orb preview, and redraws the menu. The day/night appearance selector and the day/night accent-color rows are separate settings and should remain independent.
+
+## 14. Compatibility and per-App management UI
+
+### Compatibility page
+
+The \`应用兼容性\` page includes a paragraph explaining three top-inset modes and a separate Guest UIKit diagnostic section.
+
+The diagnostic segmented control has exact options:
+
+| Index | Display title | Effect |
+|---:|---|---|
+| 0 | 关闭 | Disable Guest UIKit diagnostics |
+| 1 | 记录 | Enable diagnostic recording |
+
+The note says the diagnostic mode is intended to inspect the real safe area of multitasking Apps, requires the target App to be restarted, and requires the target App to have loaded the shared bead dylib. It records window, control-type, and geometry information, but not page text. The change handler asks the host diagnostics module to enable/disable, then synchronizes the control back to the module's actual enabled state.
+
+### Per-App top-inset mode
+
+The per-App selector uses the exact options:
+
+| Index | Display title |
+|---:|---|
+| 0 | 默认 |
+| 1 | UIKit |
+| 2 | 物理 |
+
+Each selector is initialized with \`topInsetModeForBundle:\` for that App's bundle identifier. It is enabled only when the associated bundle identifier is non-empty. On change, \`guestTopInsetModeChanged:\` obtains the row's associated bundle identifier and calls \`setTopInsetMode:forBundle:\`.
+
+The page's description distinguishes the modes as follows:
+
+- Default: the full window is left to the App to avoid the safe area itself.
+- UIKit: experimental synchronization of the host safe area without shrinking the App's view.
+- Physical: move the window away from the top, which can compress some content.
+
+The note warns that some Apps may need to be closed and restarted after changing this mode.
+
+### App management and automatic PiP
+
+The App-management page iterates the installed/visible App inventory, consults the favorites collection, and builds per-App rows with icon, name, favorite state, and accessibility descriptions. The favorites UI has a hard cap of four pinned Apps; when full, it shows the message \`常用应用已满\` and \`最多固定 4 个应用，请先取消一个固定项。\`
+
+Per-App automatic PiP is a separate switch path, not part of \`switchChanged:\`. \`automaticPiPChanged:\` calls \`setAutomaticPiPEnabled:forGuest:error:\` with the associated Guest identifier. If the write fails, it restores the switch from \`automaticPiPEnabledForGuest:\` and displays the localized error. This behavior must be preserved when rebuilding the App-management rows.
+
+## 15. Settings root navigation hub
+
+The settings root controller sets its navigation title to \`设置\`, uses a vertically scrolling content view, and rebuilds a vertical stack of grouped cards. The scroll content is constrained to the scroll view's content layout guide on all four edges and its width is tied to the frame layout guide. The grouped-card builder is reused for multiple navigation sections.
+
+Directly decoded root labels and navigation groups include:
+
+### Main categories
+
+- \`appearance\` — the display/appearance category.
+- \`behavior\` — the interaction/task-switching category.
+
+The root's category cards are populated separately, keeping appearance controls and behavior/task controls distinct.
+
+### 管理与支持
+
+- \`应用管理\` — subtitle: \`收藏、排序与独立设置\`.
+- A plugin/tweak management entry — subtitle: \`按 App 分配、启停和批量共享\`.
+- \`诊断日志\` — subtitle: \`查看、导出和清除运行日志\`.
+
+### 配置与更新
+
+The root also contains version information, automatic update checking, manual update checking, and configuration backup. The version row formats the version/build using \`v%@ · %@\`; the page also exposes a GitHub repository entry.
+
+A separate access-configuration area says an account is optional and is used to verify which user a Token belongs to; credentials are stored in the LC host Keychain. The UI exposes edit, validate, and clear-credentials actions, plus distinct labels for configured/unconfigured account and Token states.
+
+**UI-redesign constraint:** the root page is a navigation hub with category cards and operational entries, not a single preferences table. Retain the separate category routing, App management, plugin/tweak management, diagnostics export/clear, update checking, configuration backup, repository navigation, and Keychain credential actions.
