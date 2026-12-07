@@ -4145,6 +4145,11 @@ static void FMDrawAppIcon(UIView *box,NSDictionary *app,CGFloat size,BOOL curren
         } completion:nil];
 }
 - (void)controlReleased:(UIControl *)control {
+    if(UIAccessibilityIsReduceMotionEnabled()) {
+        control.transform=CGAffineTransformIdentity;
+        control.alpha=1;
+        return;
+    }
     [UIView animateWithDuration:.20 delay:0
         usingSpringWithDamping:.78 initialSpringVelocity:0
         options:UIViewAnimationOptionBeginFromCurrentState|UIViewAnimationOptionAllowUserInteraction
