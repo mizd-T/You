@@ -1,0 +1,52 @@
+# UI Redesign — Iteration 1
+
+## Source baseline
+
+- Source: upstream LCFloatingMenu Objective-C source, version 1.0.48
+- Working branch: ui-redesign
+- Source/build commit: eca52cda1365fd9b5b1cf455b8f14fbb99db75b9
+- Build: GitHub Actions run 47766551060
+- Result: success
+
+The default branch main remains unchanged. The source baseline is licensed under AGPL-3.0; see the root LICENSE.
+
+## Implemented UI changes
+
+1. Compact drawer width: 76pt → 108pt before panel scaling.
+2. Normal app drawer width: 240pt → 310pt before panel scaling.
+3. Compact mode footer now presents three vertical optical tiles: Home, Settings, Collapse. A PiP stop tile is appended only while PiP is active.
+4. Compact app rows use the scroll viewport width while retaining the 63pt row height and separate close-button action.
+5. Normal app rows follow the wider scroll viewport instead of retaining the old 216pt initial frame.
+6. The compact icon size default is 50pt (the existing user preference value/range remains supported).
+7. Icon glass backings default to enabled for both host and Guest contexts; the setting remains user-controllable.
+8. The favorites strip appears only when there are pinned apps and it would not repeat the entire app inventory.
+9. FMDockPreviewView now mirrors the live drawer widths, optional favorites header, compact footer count and vertical icon-tile arrangement.
+10. The compact panel height budget was raised to keep the expanded footer and up to five app rows visible at normal scale.
+
+No Guest launch, task close, app inventory, stored preference key, pan recognizer, drawer morph state machine, task placement, PiP service, plugin loader, signing, or host-window lifecycle implementation was replaced.
+
+## Regression and build validation
+
+The original build script completed successfully, including the existing regression runners and the added compact/normal drawer layout contract.
+
+The build output log confirms:
+
+- the original core/storage/Guest/tweak/multitask/PiP/launch tests ran without reported failures;
+- the native task registry test passed 28/28;
+- native startup cancellation passed 11/11;
+- side-notch/handle morph geometry passed 569,471 assertions;
+- the new FloatingMenu compact/normal layout regression passed;
+- Stage 1 static smoke checks passed;
+- Clang produced an arm64 Mach-O dynamic library with iOS 16.0 minimum deployment target and iOS 18.5 SDK.
+
+There were compiler warnings (six reported by Clang), but no compiler errors. The output was checked as a Mach-O arm64 dynamic library.
+
+## Build artifact
+
+- Name: LCFloatingMenu.dylib
+- Size: 1,132,104 bytes
+- SHA-256: 56792b3a11ba668cf9d0d3750969d9193f90421c1e9d1faadb13f090b9f3e6fc
+- Install name: @rpath/LCFloatingMenu.dylib
+- Code signature: none in the produced artifact; it is unsigned and must go through the intended signing/installation workflow before use.
+
+This rebuild is source-based and is not expected to be byte-for-byte identical to the uploaded original dylib. It is a dylib build, not an IPA.
