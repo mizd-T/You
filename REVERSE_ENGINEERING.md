@@ -242,3 +242,63 @@ The slider callback reads the selected option dictionary's \`step\`, \`min\`, \`
 The delayed commit uses \`performSelector:withObject:afterDelay:\` with a 0.18-second delay. \`commitStagedSlider\` calls \`FMCommitStagedPreferences\` and then invokes the \`dockSettingsChanged\` callback when present.
 
 Switch changes write immediately through \`_SetPref\`, then update conditional row visibility, reload the preview, and invoke the callback. The segment-change path updates the relevant underlying preferences and similarly refreshes the preview and callback. This distinction matters for a UI rewrite: keep slider staging/debouncing and immediate switch commits intact.
+
+
+## 9. Multitasking overview — recovered interaction and lifecycle
+
+### View setup and deck paging
+
+\`LCOrbitTaskOverviewController viewDidLoad\` builds the overview as a UIKit controller:
+
+- The root view has a clear background and is marked as a modal accessibility view.
+- \`pages\` is a \`UIScrollView\` with the controller as delegate, clipping enabled, horizontal indicator hidden, fast deceleration, directional lock enabled, bounce disabled, content-inset adjustment set to \`never\`, and zero content/indicator insets.
+- Page snapping is custom; the scroll view is not configured with \`isPagingEnabled\`. The controller tracks \`stride\`, \`cardsPerPage\`, \`selectedIndex\`, and \`dragStartPage\`, and chooses the snap target itself in the scroll delegate callbacks.
+- When the task list is empty, an accessibility-identified centered empty label is created.
+- When app entries exist, a Dock view is built with a continuous 19-point corner radius, clipping, and a 0.5-point border. A separate Dock scroll view and Dock glass view are maintained.
+- Task cards are assembled with preview, icon, name, touch-shield, placement, static-poster, center-icon, and owner/index references. Tap, pan, and accessibility actions route back through the overview controller.
+- A display link is installed for live-geometry updates and configured with a preferred frame rate.
+
+### Card/deck layout
+
+\`updateDeck\` is the central layout pass. It exits while restoring or transitioning and also requires a non-zero \`stride\` and a non-empty card collection. It derives fractional page position from \`pages.contentOffset / stride\`, updates each card's resting transform from its index relative to the current page, and adjusts card z-order, poster alpha, icon/name presentation, and geometry while the deck moves. The layout has a separate \`gridPresentation\` branch; this is not one fixed static card arrangement.
+
+The controller also has explicit methods for \`selectPage:\`, \`alignPreviewOfCard:toFrame:\`, \`expandedFrameForCard:\`, and \`updateLiveGeometry\`. These are separate from the settings Dock preview and must be preserved as a distinct multitasking surface.
+
+### Tap, dismiss, and accessibility behavior
+
+- \`cardTapped:\` routes to \`activateCard:\`.
+- \`activateCard:\` validates the card index against the task collection, then calls \`expandCard:completion:\`. Its completion routes to \`performTaskAtIndex:close:\` with \`close = false\`, so activating a card selects/restores that task rather than closing it.
+- \`LCOrbitTaskCard accessibilityActivate\` routes through its weak \`owner\` to \`activateCard:\`.
+- \`backgroundTapped:\` routes to \`dismissAnimatedWithHome\`.
+- The overview exposes \`accessibilityPerformEscape\` and custom accessibility actions; these should not be lost in a visual rewrite.
+
+### Dragging and snapping
+
+The page scroll view uses a fast deceleration rate but has no built-in paging. \`scrollViewWillEndDragging:withVelocity:targetContentOffset:\` calculates the target page from the controller's stride, current offset, selected index, and cards-per-page. The end-drag/deceleration callbacks clear the \`scrollingDeck\` state and settle/update the deck. Reduce Motion is checked before animated correction.
+
+The card pan handler rejects interaction while restoring or transitioning. It distinguishes deck scrolling from card dragging using gesture direction/velocity, applies a damped transform while the card is dragged, updates live geometry, and either closes the card or returns it with a spring rebound. The swipe-to-close path uses a projected vertical offset; the disassembly references a threshold of approximately 23% of the card preview height, with velocity projected into the offset. The rebound path uses a spring damping ratio of 0.84 and a 0.32-second property animator. Treat these as current binary behavior, not recommended new design values.
+
+### Transition timing and Reduce Motion
+
+\`runTransitionWithDuration:damping:velocity:animations:completion:\` marks the controller as transitioning and disables scrolling while a transition is active. When Reduce Motion is off, it builds \`UISpringTimingParameters\` from the supplied damping ratio and initial velocity, creates a \`UIViewPropertyAnimator\` with the supplied duration, installs animation and completion blocks, and starts the animator. When Reduce Motion is enabled, it bypasses the spring animator path and directly invokes the completion block.
+
+The swipe-close transition call site supplies a 0.30-second duration and damping ratio 1.0. Its initial velocity is normalized by the preview's converted screen-space position and clamped to the 0–5 range before being passed to the transition helper.
+
+### Original app view restoration — LCOrbitTaskPlacement
+
+\`LCOrbitTaskPlacement\` is not a cosmetic helper; it records and restores the original app view state. The restore path writes back:
+
+- hidden state, user-interaction enabled state, and accessibility-elements-hidden state;
+- transform, center, alpha, and clips-to-bounds;
+- layer corner curve, corner radius, and z-position;
+- saved layer-input state, including dynamically resolved selectors.
+
+The placement also keeps external Auto Layout constraints. \`restoreConstraints\` walks those constraints, verifies the owning/related views and window relationships, and reactivates eligible constraints. \`suppressLayerInput\` calls the layer-input suppression helpers (including a remote-layer path) while the overview is presented.
+
+### Task-list validation and teardown
+
+\`validateTasks:\` consults the current host scene, coordinate space, app list, adaptive/native task-window modes, and the running-task provider. It reconciles cards and task entries, checks placement/controller/view relationships, and suppresses layer input for active placements as needed.
+
+\`stopAndRestore\` is the teardown counterpart: it invalidates the display link, removes observers, stops entrance/transition/rebound animators, removes the backdrop, resets card static posters, restores saved placements and constraints, restores the first responder where possible, and clears placement tracking.
+
+**UI-redesign constraint:** do not replace the overview with a visually similar static card grid or bypass the placement manager. The existing implementation coordinates the original app windows, remote layer input, Auto Layout constraints, accessibility, the host scene, live geometry, and task lifecycle. A safe redesign must preserve these contracts and only change the visual presentation layer.
