@@ -1,0 +1,37 @@
+name: Build LCFloatingMenu dylib
+run-name: LCFloatingMenu UI branch build - \${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ui-redesign]
+    paths:
+      - 'LCFloatingMenu/**'
+      - 'LCOrbit/**'
+      - '.github/workflows/build-lcfloatingmenu.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lcfloatingmenu-\${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and run regression checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          sh LCOrbit/Build/build.sh dist/LCFloatingMenu.dylib
+      - name: Upload verified dylib
+        uses: actions/upload-artifact@v4
+        with:
+          name: LCFloatingMenu-dylib
+          path: dist/LCFloatingMenu.dylib
+          if-no-files-found: error
+          retention-days: 14

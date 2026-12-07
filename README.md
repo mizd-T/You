@@ -24,3 +24,15 @@
 - [插件清单、Guest 分配与共享](TWEAK_MANAGEMENT_AND_SHARING.md)
 - [Guest UIKit 诊断与安全区兼容](GUEST_UI_DIAGNOSTICS.md)
 - [UI 重建方案与功能回归边界](UI_RECONSTRUCTION_PLAN.md)
+
+
+## 可构建源码（ui-redesign 分支）
+
+- [LCFloatingMenu 1.0.48 Objective-C 源码](LCFloatingMenu/LCFloatingMenu.m)
+- [LCOrbit Core 与 Guest/多任务服务](LCOrbit/Core/)
+- [原始回归测试](LCOrbit/Tests/)
+- [构建脚本](LCOrbit/Build/build.sh)
+- [设计参考与交互约束](LCFloatingMenu/DESIGN_REFERENCES.md)
+- [上游来源、版本与许可证](UPSTREAM_SOURCE_INFO.md)
+
+在 GitHub Actions 中手动运行 **Build LCFloatingMenu dylib**，或向此分支推送源码改动，会运行原有测试并构建 LCFloatingMenu.dylib。
