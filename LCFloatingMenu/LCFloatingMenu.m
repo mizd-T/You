@@ -535,7 +535,7 @@ static NSArray<NSDictionary *> *FMMenuStyleOptions(void) {
         @{@"key":@"menuExtension",@"title":@"上下延展长度",@"min":@12,@"max":@44,@"default":@28,@"unit":@"点",@"step":@1},
         @{@"key":@"menuCornerRadius",@"title":@"外框圆角半径",@"min":@8,@"max":@36,@"default":@26,@"unit":@"点",@"step":@1},
         @{@"key":@"menuCurveSoftness",@"title":@"凹角弧度",@"min":@.2,@"max":@.9,@"default":@.64,@"unit":@"%",@"step":@.01},
-        @{@"key":@"menuCompactIconSize",@"title":@"图标模式图标大小",@"min":@28,@"max":@50,@"default":@46,@"unit":@"点",@"step":@1},
+        @{@"key":@"menuCompactIconSize",@"title":@"图标模式图标大小",@"min":@28,@"max":@50,@"default":@50,@"unit":@"点",@"step":@1},
         @{@"key":@"menuListIconSize",@"title":@"列表模式图标大小",@"min":@24,@"max":@44,@"default":@36,@"unit":@"点",@"step":@1},
         @{@"key":@"adaptiveDockIconSize",@"title":@"自适应 Dock 图标大小",@"min":@24,@"max":@50,@"default":@36,@"unit":@"点",@"step":@1},
         // On top of whatever the head needs cleared, none of it by default; below zero it
@@ -4135,7 +4135,8 @@ static void FMDrawAppIcon(UIView *box,NSDictionary *app,CGFloat size,BOOL curren
 - (UIView *)appRow:(NSDictionary *)app {
     // Standard mode extends the drawer without changing its optical material.
     CGFloat height=[self appRowHeight];
-    UIControl *row=[[UIControl alloc] initWithFrame:CGRectMake(0,0,216,height)];
+    CGFloat rowWidth=MAX(216,CGRectGetWidth(self.appsScroll.bounds));
+    UIControl *row=[[UIControl alloc] initWithFrame:CGRectMake(0,0,rowWidth,height)];
     row.backgroundColor=UIColor.clearColor;
     row.layer.cornerRadius=17;
     // Localized contrast only under list text, not behind the entire glass.
@@ -4234,19 +4235,20 @@ static void FMDrawAppIcon(UIView *box,NSDictionary *app,CGFloat size,BOOL curren
     BOOL small=[self.page isEqualToString:@"apps"];
     BOOL compact=BoolPref(@"compactMode",NO);
     CGFloat shoulder=FMMenuStyleValue(@"menuExtension")*(compact?22./28:1);
-    // Compact drawer is 76pt before scaling; only the icon column scrolls.
-    // Keep the 63pt logical row hit region even when users choose 50% visual scale.
+    // Compact mode follows the narrow 108pt icon shelf; normal rows use a 310pt drawer.
+    // Both dimensions are logical points before the user-selected panel scale.
     UIEdgeInsets safe=self.window.safeAreaInsets;
     CGFloat usableWidth=bounds.size.width-safe.left-safe.right;
-    CGFloat pw=MIN(small?(compact?76:240):346,usableWidth-24);
+    CGFloat pw=MIN(small?(compact?108:310):346,usableWidth-24);
     if(pw<=0) return;
     // A real side drawer: apps and actions share one continuous vertical
     // capsule. Heights depend on the number of visible guests and footer keys.
     NSUInteger appCount=[self visibleApps].count;
-    // Nothing pinned (or everything pinned): no strip, and no band reserved for one.
-    BOOL showsFavorites=small && !compact && [self pinnedApps].count>0;
-    // Compact drawer has exactly one footer control: LC home.
-    NSUInteger compactActions=1+([LCOrbitMultitask isPiPActive]?1:0);
+    NSArray<NSDictionary *> *pinnedForHeader=[self pinnedApps];
+    // The shortcut strip is useful only when it does not repeat the entire app list.
+    BOOL showsFavorites=small && !compact && pinnedForHeader.count>0 && pinnedForHeader.count<appCount;
+    // Compact footer keeps Home, Settings and Collapse in one vertical icon-tile column.
+    NSUInteger compactActions=3+([LCOrbitMultitask isPiPActive]?1:0);
     CGFloat actualScale=small?MIN(Clamp(FloatPref(@"panelScale",1.0),.50,1.20),
                                    (usableWidth-20)/pw):1;
     if(!isfinite(actualScale) || actualScale<.50) return;
@@ -4270,7 +4272,7 @@ static void FMDrawAppIcon(UIView *box,NSDictionary *app,CGFloat size,BOOL curren
     }
     if(!fits) return;
     self.panelFooterHeight=footerHeight;
-    CGFloat target=small?(compact?MIN(566,top+bottom+MAX(1,MIN(appCount,5))*65+18):
+    CGFloat target=small?(compact?MIN(620,top+bottom+MAX(1,MIN(appCount,5))*65+18):
         top+bottom+MAX(1,MIN(appCount,5))*([self appRowHeight]+4)):610;
     if(small) target=MAX(target,top+bottom+(compact?63:[self appRowHeight]));
     if([self.page isEqualToString:@"manage"]) target=620;
@@ -4554,15 +4556,15 @@ static void FMDrawAppIcon(UIView *box,NSDictionary *app,CGFloat size,BOOL curren
             [self addRow:[self compactHiddenCollapseBarWithCount:hiddenApps.count] height:22 to:stack];
         }
         for(NSDictionary *app in displayApps) {
-            // Preserve the 63pt full-width hit area, independent of the
-            // smaller 46pt icon and its painted backing.
-            UIControl *row=[[UIControl alloc] initWithFrame:CGRectMake(0,0,88,63)];
+            // Preserve a full-width 63pt hit region, independent of the 50pt icon plate.
+            CGFloat compactRowWidth=MAX(88,CGRectGetWidth(self.appsScroll.bounds));
+            UIControl *row=[[UIControl alloc] initWithFrame:CGRectMake(0,0,compactRowWidth,63)];
             row.backgroundColor=UIColor.clearColor;
             // The 63pt row stays clickable, but its painted backing is inset
             // around the app icon so compact/single-task tiles feel lighter. The plate
             // used to be drawn in the LC host only; it is what gives an icon its seat on
             // the glass, so it is a setting now and a Guest gets one too.
-            if(FMHostUI() && BoolPref(@"iconFrame",NO)) {
+            if(BoolPref(@"iconFrame",YES)) {
                 UIView *backing=[UIView new];
                 backing.translatesAutoresizingMaskIntoConstraints=NO;
                 backing.backgroundColor=[FMThemeColor(FMColorRow) colorWithAlphaComponent:
@@ -4596,7 +4598,7 @@ static void FMDrawAppIcon(UIView *box,NSDictionary *app,CGFloat size,BOOL curren
                 forControlEvents:UIControlEventTouchUpInside];
             if([LCOrbitMultitask isRunningGuest:app]) {
                 CGFloat closeSize=MIN(32,24/MAX(.70,self.panelContentScale?:1));
-                UIView *container=[[UIView alloc] initWithFrame:CGRectMake(0,0,70,63)];
+                UIView *container=[[UIView alloc] initWithFrame:CGRectMake(0,0,compactRowWidth,63)];
                 // A bounded corner target preserves the icon's center for
                 // switching and keeps running/nonrunning rows equally tall.
                 row.translatesAutoresizingMaskIntoConstraints=NO;
@@ -4830,8 +4832,10 @@ static void FMDrawAppIcon(UIView *box,NSDictionary *app,CGFloat size,BOOL curren
     NSMutableArray<NSArray*> *items=[NSMutableArray array];
     if(compact) {
         [items addObject:@[@"house.fill",NSStringFromSelector(@selector(compactReturnHome)),@"返回首页"]];
-        // AVKit's PiP close affordance varies across iOS versions. Give the
-        // compact drawer an explicit stop control only while PiP is active.
+        [items addObject:@[@"gearshape.fill",NSStringFromSelector(@selector(openSettings)),@"设置"]];
+        [items addObject:@[self.left?@"chevron.compact.left":@"chevron.compact.right",
+                           NSStringFromSelector(@selector(toggle)),@"收起菜单"]];
+        // Keep the system PiP stop action available without displacing the three core controls.
         if([LCOrbitMultitask isPiPActive])
             [items addObject:@[@"pip.exit",NSStringFromSelector(@selector(closePictureInPicture)),@"关闭画中画"]];
     } else {
@@ -5853,7 +5857,7 @@ static UIImage *FMCreateWinterSnowImage(FMSnowflakeStyle style) {
     SetPref(@"orbDropletPull",@NO);
     SetPref(@"idleAlpha",@(.72));SetPref(@"idleFade",@YES);
     SetPref(@"compactMode",@NO);SetPref(@"panelScale",@(1.0));
-    SetPref(@"popAnimation",@0);SetPref(@"iconFrame",@NO);SetPref(@"glowLine",@YES);
+    SetPref(@"popAnimation",@0);SetPref(@"iconFrame",@YES);SetPref(@"glowLine",@YES);
     SetPref(@"redBreathingLight",@YES);SetPref(@"blueBreathingLight",@NO);
     SetPref(@"orbGlowColor",@"#3899FF");
     SetPref(@"roundedTop",@YES);SetPref(@"previewFollowsMode",@YES);
@@ -6748,7 +6752,7 @@ static BOOL sHasAttemptedAutoLaunch=NO;
     // Adaptive Dock is a different surface from the legacy drawer. Its icon
     // size follows the dedicated slider, regardless of compact/list mode.
     CGFloat iconSize=FMMenuStyleValue(@"adaptiveDockIconSize");
-    UIColor *iconFrameColor=compact&&BoolPref(@"iconFrame",NO)?
+    UIColor *iconFrameColor=compact&&BoolPref(@"iconFrame",YES)?
         [FMThemeColor(FMColorRow) colorWithAlphaComponent:FMClearGlassEnabled()?.64:.74]:nil;
     __weak typeof(self) weakSelf=self;
     NSError *error=nil;
@@ -7975,21 +7979,20 @@ static UIView *FMDockCard(UIStackView *rows) {
     CGFloat shoulder=FMMenuStyleValue(@"menuExtension")*(_compact?22./28:1);
     CGFloat headroom=[manager menuHeadroom:_compact];
     CGFloat rowHeight=_compact?63:MAX(56,48/MAX(.50,_actual));
-    CGFloat footer=_compact?76:44;
-    _pw=_compact?76:240;
+    NSUInteger compactActionCount=3+([LCOrbitMultitask isPiPActive]?1:0);
+    CGFloat footer=_compact?(10+compactActionCount*63+3):44;
+    _pw=_compact?108:310;
     NSArray<NSDictionary *> *pinned=[manager pinnedApps];
-    if(!pinned.count) {
-        NSArray<NSDictionary *> *allApps=[manager orderedAppsForMenu];
-        if(allApps.count) pinned=[allApps subarrayWithRange:NSMakeRange(0,MIN(allApps.count,4))];
-    }
-    _favorites=_compact?@[]:pinned;
+    NSArray<NSDictionary *> *allApps=[manager orderedAppsForMenu];
+    BOOL showsFavorites=!_compact && pinned.count>0 && pinned.count<allApps.count;
+    _favorites=showsFavorites?pinned:@[];
     _headroom=headroom;
-    _listTop=headroom+(_compact?0:[manager menuHeaderDepth]);
+    _listTop=headroom+(_favorites.count?[manager menuHeaderDepth]:0);
     _ph=_listTop+(footer+6+shoulder)+(_compact?3*65+18:3*(rowHeight+4));
     _closedHeight=MAX([manager orbHeight]+100,190);
     // A short window cannot spare that much: the card gives way before the options do.
     if(_maxHeight>0) _closedHeight=MIN(_closedHeight,MAX(_maxHeight,[manager orbHeight]+24));
-    CGFloat opened=MIN(_ph*_actual+24,420);
+    CGFloat opened=MIN(_ph*_actual+24,480);
     if(_maxHeight>0) opened=MIN(opened,MAX(_maxHeight,_closedHeight));
     _openHeight=opened;
     // Read once here: every frame of a spring needs them.
@@ -8103,7 +8106,7 @@ static UIView *FMDockCard(UIStackView *rows) {
         CGFloat top=_listTop,size=FMMenuStyleValue(@"menuCompactIconSize"),width=pw-6;
         for(NSUInteger index=0;index<3;index++) {
             UIView *row=[[UIView alloc] initWithFrame:CGRectMake(3,top+index*66,width,63)];
-            if(FMHostUI() && BoolPref(@"iconFrame",NO)) {
+            if(BoolPref(@"iconFrame",YES)) {
                 CGFloat backingSize=round(size+8);
                 UIView *backing=[[UIView alloc] initWithFrame:CGRectMake((width-backingSize)*.5,(63-backingSize)*.5,backingSize,backingSize)];
                 backing.backgroundColor=[FMThemeColor(FMColorRow) colorWithAlphaComponent:FMClearGlassEnabled()?.64:.74];
@@ -8117,30 +8120,41 @@ static UIView *FMDockCard(UIStackView *rows) {
             [_content addSubview:row];
             [items addObject:row];
         }
-        UIView *bar=[[UIView alloc] initWithFrame:CGRectMake(3,ph-76-6-22,width,76)];
+        NSUInteger footerCount=3+([LCOrbitMultitask isPiPActive]?1:0);
+        CGFloat footerHeight=10+footerCount*63+3;
+        UIView *bar=[[UIView alloc] initWithFrame:CGRectMake(3,ph-footerHeight-6-22,width,footerHeight)];
         [_content addSubview:bar];
         UIView *divider=FMMakeGlowSeparator(CGRectMake(13,0,width-26,1.0));
         [bar addSubview:divider];
         [dividers addObject:divider];
-        UIView *home=[self footerTile:@"house.fill" compact:YES size:50];
-        home.center=CGPointMake(width*.5,4+(76-4)*.5);
-        [bar addSubview:home];
-        [items addObject:home];
-    } else {
-        CGFloat inner=pw-24,gap=4,cell=(inner-gap*3)/4;
-        NSUInteger pins=_favorites.count?_favorites.count:4;
-        CGFloat strip=12+(inner-(cell*pins+gap*(pins?pins-1:0)))*.5;
-        for(NSUInteger index=0;index<pins;index++) {
-            UIView *tile=[[UIView alloc] initWithFrame:CGRectMake(strip+index*(cell+gap),_headroom+2,cell,40)];
-            UIView *icon=[self iconForSlot:index size:32 apps:_favorites.count?_favorites:apps];
-            icon.frame=CGRectMake((cell-32)*.5,4,32,32);
-            [tile addSubview:icon];
-            [_content addSubview:tile];
+        NSMutableArray<NSString *> *footerGlyphs=[NSMutableArray arrayWithObjects:
+            @"house.fill",@"gearshape.fill",
+            _left?@"chevron.compact.left":@"chevron.compact.right",nil];
+        if([LCOrbitMultitask isPiPActive]) [footerGlyphs addObject:@"pip.exit"];
+        CGFloat slot=(footerHeight-4)/MAX(1,footerGlyphs.count);
+        for(NSUInteger index=0;index<footerGlyphs.count;index++) {
+            UIView *tile=[self footerTile:footerGlyphs[index] compact:YES size:50];
+            tile.center=CGPointMake(width*.5,4+index*slot+slot*.5);
+            [bar addSubview:tile];
             [items addObject:tile];
         }
-        UIView *divider=FMMakeGlowSeparator(CGRectMake(12,_headroom+50,inner,1.0));
-        [_content addSubview:divider];
-        [dividers addObject:divider];
+    } else {
+        CGFloat inner=pw-24,gap=4,cell=(inner-gap*3)/4;
+        if(_favorites.count) {
+            NSUInteger pins=_favorites.count;
+            CGFloat strip=12+(inner-(cell*pins+gap*(pins?pins-1:0)))*.5;
+            for(NSUInteger index=0;index<pins;index++) {
+                UIView *tile=[[UIView alloc] initWithFrame:CGRectMake(strip+index*(cell+gap),_headroom+2,cell,40)];
+                UIView *icon=[self iconForSlot:index size:32 apps:_favorites];
+                icon.frame=CGRectMake((cell-32)*.5,4,32,32);
+                [tile addSubview:icon];
+                [_content addSubview:tile];
+                [items addObject:tile];
+            }
+            UIView *divider=FMMakeGlowSeparator(CGRectMake(12,_headroom+50,inner,1.0));
+            [_content addSubview:divider];
+            [dividers addObject:divider];
+        }
         CGFloat top=_listTop,rowHeight=MAX(56,48/MAX(.50,_actual)),size=FMMenuStyleValue(@"menuListIconSize");
         for(NSUInteger index=0;index<3;index++) {
             UIView *row=[[UIView alloc] initWithFrame:CGRectMake(12,top+index*(rowHeight+4),inner,rowHeight)];
@@ -8745,7 +8759,7 @@ static UIView *FMDockCard(UIStackView *rows) {
 - (void)addTrayRows:(UIStackView *)rows {
     FMDockGroup group=FMDockGroupTray;
     [self add:[self switchRow:@"精简模式（单列图标）" key:@"compactMode" defaultValue:NO] to:rows group:group when:FMDockWhenAlways];
-    [self add:[self switchRow:@"图标玻璃底座" key:@"iconFrame" defaultValue:NO] to:rows group:group when:FMDockWhenCompact];
+    [self add:[self switchRow:@"图标玻璃底座" key:@"iconFrame" defaultValue:YES] to:rows group:group when:FMDockWhenCompact];
     [self add:[self switchRow:@"上方常规圆角" key:@"roundedTop" defaultValue:YES] to:rows group:group when:FMDockWhenAlways];
     [self add:[self switchRow:@"预览底色跟随深浅" key:@"previewFollowsMode" defaultValue:YES] to:rows group:group when:FMDockWhenAlways];
     [self addSlider:FMDockOption(@"panelScale",nil) to:rows group:group when:FMDockWhenAlways];
