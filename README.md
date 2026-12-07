@@ -22,3 +22,4 @@
 - [应用列表、启动、隐藏与配置导入导出](APP_LIST_LAUNCH_AND_CONFIG.md)
 - [PiP、存储、日志和更新服务](RUNTIME_SERVICES_STORAGE_PIP_UPDATES.md)
 - [插件清单、Guest 分配与共享](TWEAK_MANAGEMENT_AND_SHARING.md)
+- [Guest UIKit 诊断与安全区兼容](GUEST_UI_DIAGNOSTICS.md)
