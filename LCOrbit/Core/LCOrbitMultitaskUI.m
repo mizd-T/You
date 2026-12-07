@@ -146,7 +146,11 @@ static void PositionHostingView(UIViewController *window,BOOL fullscreen) {
     LCOrbitHostingPlacement *placement=objc_getAssociatedObject(hosting,&HostingPlacementKey);
     if(fullscreen) {
         UIView *root=window.parentViewController.view;
+        // SwiftUI can temporarily make the hosting container an ancestor of its
+        // own parent controller view during scene teardown/recreation. Never
+        // attempt to reparent across a cyclic or already-contained hierarchy.
         if(!root || root==hosting || [root isDescendantOfView:hosting]) return;
+        BOOL alreadyInsideRoot=[hosting isDescendantOfView:root];
         CGRect bounds=FullscreenHostingFrame(root,root.window);
         if(!isfinite(bounds.size.width) || !isfinite(bounds.size.height) || bounds.size.width<=0 || bounds.size.height<=0) return;
         if(!placement) {
@@ -155,14 +159,20 @@ static void PositionHostingView(UIViewController *window,BOOL fullscreen) {
             placement.frame=hosting.frame;placement.autoresizing=hosting.autoresizingMask;
             objc_setAssociatedObject(hosting,&HostingPlacementKey,placement,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
-        if(hosting.superview!=root) [root addSubview:hosting];
-        [root bringSubviewToFront:hosting];
+        if(!alreadyInsideRoot && hosting.superview!=root) [root addSubview:hosting];
+        // bringSubviewToFront: is valid only for a direct child. Avoid asking
+        // UIKit to insert/reorder a view while SwiftUI owns a nested hierarchy.
+        if(hosting.superview==root) [root bringSubviewToFront:hosting];
         hosting.frame=bounds;
         hosting.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
     } else if(placement) {
         UIView *parent=placement.parent;
-        if(parent) {
-            [parent insertSubview:hosting atIndex:MIN(placement.index,parent.subviews.count)];
+        // Restore only to a valid ancestor outside the hosting subtree. This
+        // prevents an old weak parent from becoming a descendant after SwiftUI
+        // rebuilds the scene hierarchy.
+        if(parent && parent!=hosting && ![parent isDescendantOfView:hosting]) {
+            if(hosting.superview!=parent)
+                [parent insertSubview:hosting atIndex:MIN(placement.index,parent.subviews.count)];
             hosting.frame=placement.frame;hosting.autoresizingMask=placement.autoresizing;
         }
         objc_setAssociatedObject(hosting,&HostingPlacementKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
